@@ -1,0 +1,2685 @@
+body.mnema-popup-open { overflow: hidden; }
+
+.mnema-popup {
+    --mnema-text: var(--SmartThemeBodyColor, #eee);
+    --mnema-muted: var(--SmartThemeEmColor, #aaa);
+    --mnema-accent: var(--SmartThemeQuoteColor, #b8b8df);
+    --mnema-border: color-mix(in srgb, var(--SmartThemeBorderColor, #777) 48%, transparent);
+    --mnema-border-soft: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 10%, transparent);
+    --mnema-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #202226) 88%, transparent);
+    --mnema-sidebar: color-mix(in srgb, var(--SmartThemeChatTintColor, #111) 35%, transparent);
+    --mnema-glass: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 5%, transparent);
+    --mnema-glass-hover: color-mix(in srgb, var(--SmartThemeBodyColor, #eee) 9%, transparent);
+    position: fixed;
+    z-index: 100000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    color: var(--mnema-text);
+    /* Затемнение вокруг окна цвету темы больше не доверяет. Оно бралось из
+       --SmartThemeShadowColor, а тень темы — это rgba со своей альфой: у 26 тем
+       из 64 затемнение выходило слабее половины, у восьми его не было совсем, и
+       чат оставался читаемым прямо за окном. Плюс тень бывает белой, и тогда
+       «затемнение» ложилось белёсой дымкой. Скрим модального окна — служебная
+       поверхность, а не часть оформления, поэтому цвет здесь свой и постоянный:
+       так чат гарантированно уходит на задний план в любой теме. */
+    background: rgba(9, 8, 12, 0.82);
+    backdrop-filter: blur(10px);
+}
+
+.mnema-popup[hidden],
+#mnema_profile_fields[hidden],
+#mnema_manual_fields[hidden],
+.mnema-disclosure-body[hidden],
+.mnema-tab-btn[hidden],
+.mnema-sidebar-label[hidden],
+.mnema-tab-badge[hidden] { display: none !important; }
+
+.mnema-popup *, .mnema-popup *::before, .mnema-popup *::after { box-sizing: border-box; }
+
+.mnema-popup-card {
+    display: flex;
+    flex-direction: column;
+    width: min(920px, 96vw);
+    height: min(680px, 88vh);
+    min-height: 520px;
+    overflow: hidden;
+    color: var(--mnema-text);
+    /* Сплошной цвет подставляет JS: подложку темы нельзя просто сделать
+       непрозрачной, потому что у половины тем она почти прозрачна и её RGB
+       ничего не значит. Значение здесь — запасное, на случай если расчёт не
+       сработал. Подробности в resolveSurfaceColor. */
+    background: var(--mnema-surface);
+    border: 1px solid var(--mnema-border);
+    border-radius: 20px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 10%, transparent), 0 28px 72px -12px var(--SmartThemeShadowColor, #000);
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength, 10px) + 12px)) saturate(150%);
+}
+
+.mnema-popup-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 12px 8px 18px;
+    border-bottom: 1px solid var(--mnema-border-soft);
+}
+
+.mnema-popup-header h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.mnema-header-status-dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    background: #6ccf91;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #6ccf9188;
+}
+
+.mnema-header-status-dot.busy { background: #d7b85f; animation: mnema-pulse 1s ease-in-out infinite alternate; }
+.mnema-header-status-dot.off { background: var(--mnema-muted); box-shadow: none; }
+
+.mnema-tab-title span { color: var(--mnema-accent); }
+.mnema-header-actions { display: flex; align-items: center; gap: 6px; }
+
+.mnema-header-actions button, .mnema-arc-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0 10px;
+    color: var(--mnema-muted);
+    background: transparent;
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 160ms ease;
+}
+
+.mnema-header-actions button:hover, .mnema-arc-toggle:hover {
+    color: var(--mnema-text);
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border);
+}
+
+.mnema-header-actions button:disabled { cursor: default; opacity: 0.4; }
+.mnema-widget-body { display: flex; flex: 1; min-height: 0; }
+
+.mnema-sidebar {
+    display: flex;
+    flex: 0 0 224px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--mnema-sidebar);
+    border-right: 1px solid var(--mnema-border-soft);
+    scrollbar-width: thin;
+}
+
+.mnema-sidebar-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 11px 13px 4px;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    letter-spacing: 1.8px;
+    opacity: 0.58;
+    text-transform: uppercase;
+}
+
+.mnema-sidebar-label::before { content: '───'; font-size: 7px; letter-spacing: 0; }
+
+.mnema-tab-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 38px;
+    margin: 1px 0;
+    padding: 8px 11px;
+    color: var(--mnema-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+    transition: 180ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.mnema-tab-btn i { width: 18px; flex: 0 0 18px; font-size: 13px; text-align: center; }
+.mnema-tab-ornament { width: 7px; color: var(--mnema-accent); font-size: 7px; opacity: 0; transition: opacity 180ms ease; }
+
+.mnema-tab-btn:hover {
+    color: var(--mnema-text);
+    background: var(--mnema-glass);
+    border-color: var(--mnema-border-soft);
+}
+
+.mnema-tab-btn.active {
+    color: var(--mnema-text);
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 8%, transparent), 0 3px 10px -4px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-tab-btn.active .mnema-tab-ornament { opacity: 0.65; }
+
+.mnema-tab-badge {
+    min-width: 18px;
+    margin-left: auto;
+    padding: 1px 6px;
+    color: var(--SmartThemeBlurTintColor, #111);
+    background: var(--mnema-accent);
+    border-radius: 9px;
+    font-size: 10px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.mnema-tab-badge.critical { color: #fff; background: #c95f62; }
+
+.mnema-popup-content {
+    flex: 1;
+    min-width: 0;
+    padding: 30px 36px;
+    overflow-y: auto;
+    box-shadow: inset 18px 0 24px -26px var(--SmartThemeShadowColor, #000);
+    scrollbar-width: thin;
+}
+
+.mnema-tab-panel { display: none; }
+.mnema-tab-panel.active { display: block; animation: mnema-fade-in 180ms ease; }
+@keyframes mnema-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+.mnema-tab-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 24px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.35px;
+}
+
+/* Кнопка в заголовке раздела не должна читаться как часть самого заголовка:
+   margin-left: auto уводит её к правому краю, а приглушённый цвет оставляет
+   первым словом строки название раздела. */
+.mnema-tab-title .mnema-section-edit { color: var(--mnema-muted); font-size: 12px; transition: color 160ms ease; }
+.mnema-tab-title .mnema-section-edit:hover:not(:disabled) { color: var(--mnema-accent); }
+.mnema-tab-title .mnema-section-edit:disabled { opacity: 0.45; cursor: default; }
+
+.mnema-glass-card, .mnema-note, .mnema-arc {
+    color: var(--mnema-text);
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 15px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 7%, transparent), 0 4px 12px -7px var(--SmartThemeShadowColor, #000);
+    transition: 220ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.mnema-note:hover, .mnema-arc:hover {
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border);
+    transform: translateY(-1px);
+}
+
+.mnema-status-line {
+    margin: 0 2px 16px;
+    color: var(--mnema-muted);
+    font-size: 11px;
+    letter-spacing: 0.3px;
+}
+
+.mnema-status-line strong { color: var(--mnema-text); font-weight: 500; }
+
+.mnema-scene-strip {
+    display: flex;
+    margin: 16px 0;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+.mnema-scene-cell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 14px;
+    position: relative;
+}
+
+.mnema-scene-cell[hidden] { display: none !important; }
+
+.mnema-scene-cell + .mnema-scene-cell::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 10px; bottom: 10px;
+    width: 1px;
+    background: var(--mnema-border-soft);
+}
+
+.mnema-scene-cell small { color: var(--mnema-muted); font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase; opacity: 0.7; }
+.mnema-scene-cell strong { font-size: 13px; font-weight: 500; color: var(--mnema-text); }
+.mnema-scene-cell span { font-size: 10px; color: var(--mnema-muted); }
+
+.mnema-overview-char { padding: 16px 18px; margin-bottom: 16px; }
+.mnema-overview-char-head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.mnema-overview-char-head i { color: var(--mnema-accent); font-size: 13px; opacity: 0.7; }
+.mnema-overview-char-head strong { font-size: 13px; font-weight: 500; }
+.mnema-overview-char-head span { color: var(--mnema-muted); font-size: 11px; margin-left: auto; }
+
+.mnema-overview-vitals { display: flex; flex-direction: column; gap: 8px; }
+.mnema-overview-vital { display: flex; align-items: center; gap: 10px; }
+.mnema-overview-vital small { flex: 0 0 56px; color: var(--mnema-muted); font-size: 10.5px; }
+.mnema-overview-vital-track { flex: 1; height: 4px; background: color-mix(in srgb, var(--mnema-text) 8%, transparent); border-radius: 99px; overflow: hidden; }
+.mnema-overview-vital-track i { display: block; height: 100%; background: var(--mnema-accent); border-radius: 99px; transition: width 320ms cubic-bezier(.16, 1, .3, 1); }
+
+.mnema-world-card { padding: 20px 22px; }
+.mnema-world-head { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 14px; }
+.mnema-world-head i { color: var(--mnema-accent); font-size: 20px; opacity: 0.6; margin-top: 2px; }
+.mnema-world-head h4 { margin: 0 0 3px; font-size: 15px; font-weight: 500; }
+.mnema-world-head small { color: var(--mnema-muted); font-size: 11px; text-transform: capitalize; }
+.mnema-world-description { margin: 0; color: var(--mnema-text); font-size: 13px; line-height: 1.7; }
+
+.mnema-overview-relationship { padding: 16px 18px; margin-bottom: 16px; }
+
+.mnema-overview-relationship-people { display: flex; align-items: center; gap: 14px; }
+
+.mnema-overview-avatar {
+    position: relative;
+    display: grid;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    overflow: hidden;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 10%, var(--mnema-glass));
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 30%, var(--mnema-border));
+    border-radius: 50%;
+}
+
+.mnema-overview-avatar::before { content: attr(data-initial); font-size: 13px; font-weight: 600; opacity: 0.55; }
+.mnema-overview-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mnema-overview-avatar img.empty { display: none; }
+
+.mnema-overview-relationship-mid { flex: 1; display: grid; gap: 6px; min-width: 0; }
+.mnema-overview-relationship-mid strong { font-size: 12.5px; font-weight: 500; text-align: center; }
+.mnema-overview-relationship-mid small { color: var(--mnema-muted); font-size: 10px; text-align: center; }
+
+.mnema-overview-secrets {
+    display: flex;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    text-align: center;
+}
+
+.mnema-overview-secrets[hidden] { display: none !important; }
+
+.mnema-overview-secrets > div { flex: 1; display: grid; gap: 3px; }
+.mnema-overview-secrets > div:first-child { border-right: 1px solid var(--mnema-border-soft); }
+.mnema-overview-secrets strong { font-size: 18px; font-weight: 500; }
+.mnema-overview-secrets small { color: var(--mnema-muted); font-size: 9.5px; letter-spacing: 0.8px; text-transform: uppercase; }
+
+@media (max-width: 700px) {
+    .mnema-scene-strip { flex-direction: column; }
+    .mnema-scene-cell + .mnema-scene-cell::before { left: 12px; right: 12px; top: 0; bottom: auto; width: auto; height: 1px; }
+}
+
+@keyframes mnema-pulse { to { opacity: 0.35; } }
+
+.mnema-section-head, .mnema-arc-head, .mnema-note-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mnema-section-head { margin: 0 2px 11px; }
+.mnema-section-head h4 { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.8px; text-transform: uppercase; }
+.mnema-section-head > span, .mnema-note small, .mnema-arc small { color: var(--mnema-muted); font-size: 10px; letter-spacing: 0.04em; }
+#mnema_pending, #mnema_arcs { display: grid; gap: 10px; }
+.mnema-note, .mnema-arc { padding: 15px 16px; }
+.mnema-note p, .mnema-arc p { margin: 9px 0 0; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; }
+
+.mnema-note-head span {
+    padding: 3px 8px;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 16%, transparent);
+    border-radius: 999px;
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.mnema-note em { display: block; margin-top: 8px; color: var(--mnema-muted); font-size: 11px; font-style: normal; }
+.mnema-arc h5 { margin: 4px 0 0; font-size: 14px; }
+.mnema-arc p { margin-bottom: 10px; }
+/* Collapsed by default: a long story accumulates arcs, and a wall of expanded
+   summaries makes the tab unscrollable. */
+.mnema-arc > summary { cursor: pointer; list-style: none; }
+.mnema-arc > summary::-webkit-details-marker { display: none; }
+.mnema-arc > summary::marker { content: ''; }
+.mnema-arc-preview { margin: 6px 0 0; color: var(--mnema-muted); font-size: 12px; line-height: 1.45; }
+.mnema-arc[open] > summary .mnema-arc-preview { display: none; }
+.mnema-arc-chevron { flex: 0 0 auto; margin-left: 2px; font-size: 11px; opacity: .5; transition: transform 200ms ease; }
+.mnema-arc[open] > summary .mnema-arc-chevron { transform: rotate(180deg); }
+.mnema-arc-body { padding-top: 10px; }
+/* Recap: the scannable half of an arc, deliberately set apart from the prose. */
+.mnema-arc-recap { display: grid; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border-left: 2px solid var(--mnema-accent, #b99764); border-radius: 0 8px 8px 0; background: #ffffff05; }
+.mnema-arc-recap h6 { margin: 0 0 4px; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+.mnema-arc-recap ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.mnema-arc-recap li { font-size: 12px; line-height: 1.45; opacity: .85; }
+.mnema-arc.inactive { opacity: 0.52; }
+.mnema-arc-toggle { width: 30px; flex: 0 0 30px; padding: 0; }
+
+.mnema-empty {
+    margin: 0;
+    padding: 28px 14px;
+    color: var(--mnema-muted);
+    border: 1px dashed var(--mnema-border);
+    border-radius: 14px;
+    font-size: 12px;
+    text-align: center;
+}
+
+.mnema-placeholder {
+    display: grid;
+    min-height: 220px;
+    place-items: center;
+    align-content: center;
+    gap: 12px;
+    color: var(--mnema-muted);
+    text-align: center;
+}
+
+.mnema-placeholder i { color: var(--mnema-accent); font-size: 28px; opacity: 0.28; }
+.mnema-placeholder p { margin: 0; font-size: 12px; }
+
+.mnema-relationship-card {
+    overflow: hidden;
+    padding: 22px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 7%, transparent), 0 8px 24px -16px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-relationship-people {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 4px 0 18px;
+}
+
+.mnema-relationship-people figure {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    width: 92px;
+    margin: 0;
+}
+
+.mnema-relationship-people figure > span {
+    position: relative;
+    display: grid;
+    width: 76px;
+    height: 76px;
+    place-items: center;
+    overflow: hidden;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 10%, var(--mnema-glass));
+    border: 2px solid color-mix(in srgb, var(--mnema-accent) 30%, var(--mnema-border));
+    border-radius: 50%;
+    box-shadow: 0 8px 24px -12px var(--SmartThemeShadowColor, #000), inset 0 0 0 3px color-mix(in srgb, var(--mnema-text) 5%, transparent);
+}
+
+.mnema-relationship-people figure > span::before {
+    content: attr(data-initial);
+    font-size: 22px;
+    font-weight: 600;
+    opacity: 0.55;
+}
+
+.mnema-relationship-people img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.mnema-relationship-people img.empty { display: none; }
+.mnema-relationship-people figcaption { width: 100%; overflow: hidden; font-size: 11px; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+.mnema-relationship-link {
+    display: flex;
+    min-width: 82px;
+    align-items: center;
+    color: color-mix(in srgb, var(--mnema-accent) 70%, var(--mnema-muted));
+}
+
+.mnema-relationship-link::before,
+.mnema-relationship-link::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, var(--mnema-accent) 24%, transparent);
+}
+
+.mnema-relationship-link i { padding: 0 8px; font-size: 12px; }
+.mnema-relationship-link span { display: none; }
+
+.mnema-relationship-stage {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    margin-bottom: 18px;
+    padding: 11px 14px;
+    background: color-mix(in srgb, var(--mnema-accent) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 13%, transparent);
+    border-radius: 13px;
+    text-align: center;
+}
+
+.mnema-relationship-stage small { color: var(--mnema-muted); font-size: 8px; letter-spacing: 1.2px; text-transform: uppercase; }
+.mnema-relationship-stage strong { font-size: 13px; font-weight: 500; }
+
+.mnema-relationship-phase {
+    display: grid;
+    gap: 9px;
+    margin-bottom: 17px;
+    padding: 13px 14px;
+    background: color-mix(in srgb, var(--mnema-text) 3%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 13px;
+}
+
+.mnema-relationship-phase > small { color: var(--mnema-muted); font-size: 8px; letter-spacing: 1.2px; text-transform: uppercase; }
+
+.mnema-phase-track {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mnema-phase-step {
+    padding: 4px 9px;
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 999px;
+    color: var(--mnema-muted);
+    font-size: 9.5px;
+    white-space: nowrap;
+}
+
+.mnema-phase-step[data-state="passed"] { border-color: color-mix(in srgb, var(--mnema-accent) 22%, transparent); color: color-mix(in srgb, var(--mnema-text) 60%, transparent); }
+
+.mnema-phase-step[data-state="current"] {
+    background: color-mix(in srgb, var(--mnema-accent) 16%, transparent);
+    border-color: color-mix(in srgb, var(--mnema-accent) 45%, transparent);
+    color: var(--mnema-text);
+    font-weight: 600;
+}
+
+.mnema-phase-step[data-state="ahead"] { opacity: .45; }
+.mnema-phase-step[data-phase="estranged"][data-state="current"] { background: color-mix(in srgb, #cf787b 20%, transparent); border-color: #cf787b; }
+
+.mnema-phase-next {
+    display: flex;
+    gap: 7px;
+    margin: 0;
+    color: var(--mnema-muted);
+    font-size: 10.5px;
+    line-height: 1.5;
+}
+
+.mnema-phase-next > i { margin-top: 3px; color: var(--mnema-accent); font-size: 9px; }
+.mnema-phase-next b { color: var(--mnema-text); font-weight: 600; }
+
+.mnema-relationship-progress {
+    display: grid;
+    gap: 7px;
+    margin-bottom: 17px;
+    padding: 13px 14px;
+    background: color-mix(in srgb, var(--mnema-text) 3%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 13px;
+}
+
+.mnema-relationship-progress > div:first-child,
+.mnema-relationship-metric > div:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.mnema-relationship-progress span { color: var(--mnema-muted); font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.mnema-relationship-progress strong { font-size: 13px; font-weight: 600; }
+
+.mnema-relationship-track,
+.mnema-relationship-metric-track {
+    height: 6px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--mnema-text) 8%, transparent);
+    border-radius: 999px;
+}
+
+.mnema-relationship-track > i,
+.mnema-relationship-metric-track > i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--mnema-accent);
+    border-radius: inherit;
+    transition: width 600ms cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Одна общая расшифровка под всеми шкалами: персонаж в сцене ведёт себя одним
+   образом, и описание у него одно, а не по строке на каждый процент. */
+.mnema-relationship-conduct { margin: 14px 0 0; padding: 12px 13px; background: color-mix(in srgb, var(--mnema-text) 3%, transparent); border: 1px solid var(--mnema-border-soft); border-radius: 12px; }
+.mnema-relationship-conduct > small { color: var(--mnema-muted); font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.mnema-relationship-behavior { margin: 7px 0 0; font-size: 12px; line-height: 1.5; }
+
+.mnema-relationship-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+
+.mnema-relationship-metric {
+    display: grid;
+    min-width: 0;
+    gap: 8px;
+    padding: 11px 12px;
+    background: color-mix(in srgb, var(--mnema-text) 3%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 12px;
+}
+
+.mnema-relationship-metric span { display: flex; align-items: center; gap: 6px; color: var(--mnema-muted); font-size: 9px; }
+.mnema-relationship-metric span i { width: 12px; color: var(--mnema-accent); text-align: center; }
+.mnema-relationship-metric strong { font-size: 10px; font-weight: 600; white-space: nowrap; }
+.mnema-relationship-metric strong i { margin-left: 2px; color: #7fbd91; font-size: 7px; }
+.mnema-relationship-metric strong .fa-arrow-down { color: #cf787b; }
+.mnema-relationship-metric[data-metric="trust"] .mnema-relationship-metric-track i { background: #91ad91; }
+.mnema-relationship-metric[data-metric="passion"] .mnema-relationship-metric-track i { background: #c78080; }
+.mnema-relationship-metric[data-metric="devotion"] .mnema-relationship-metric-track i { background: #829fbd; }
+.mnema-relationship-metric[data-metric="attachment"] .mnema-relationship-metric-track i { background: #bca087; }
+
+.mnema-gallery-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 16px;
+    padding: 4px;
+    background: color-mix(in srgb, var(--mnema-text) 4%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 12px;
+}
+
+.mnema-gallery-switch button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 34px;
+    color: var(--mnema-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.mnema-gallery-switch button.active { color: var(--mnema-text); background: var(--mnema-glass-hover); border-color: var(--mnema-border-soft); box-shadow: 0 3px 10px -6px var(--SmartThemeShadowColor, #000); }
+.mnema-gallery-switch button span { min-width: 17px; padding: 1px 5px; background: var(--mnema-glass); border-radius: 8px; font-size: 8px; }
+.mnema-gallery-grid { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mnema-gallery-grid.active { display: grid; }
+
+.mnema-gallery-card {
+    min-width: 0;
+    overflow: hidden;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 6%, transparent), 0 6px 18px -13px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-gallery-visual {
+    position: relative;
+    display: grid;
+    aspect-ratio: 4 / 3;
+    place-items: center;
+    overflow: hidden;
+    color: var(--mnema-accent);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--mnema-accent) 8%, transparent), color-mix(in srgb, var(--mnema-text) 2%, transparent));
+    border-bottom: 1px solid var(--mnema-border-soft);
+}
+
+.mnema-gallery-visual > i { font-size: 24px; opacity: 0.2; }
+.mnema-gallery-visual img { width: 100%; height: 100%; object-fit: cover; }
+.mnema-gallery-image-button {
+    position: absolute;
+    right: 9px;
+    bottom: 9px;
+    display: grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    place-items: center;
+    color: var(--mnema-text);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #17151c) 78%, transparent);
+    border: 1px solid var(--mnema-border);
+    border-radius: 50%;
+    box-shadow: 0 5px 14px -7px var(--SmartThemeShadowColor, #000);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+.mnema-gallery-image-button:hover {
+    transform: translateY(-1px);
+    color: var(--mnema-accent);
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-accent);
+}
+.mnema-gallery-image-button i { font-size: 11px; }
+.mnema-gallery-caption { padding: 12px 13px 14px; }
+.mnema-gallery-caption small { color: var(--mnema-muted); font-size: 7.5px; letter-spacing: 1px; text-transform: uppercase; }
+.mnema-gallery-caption h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.mnema-gallery-caption p { display: -webkit-box; margin: 6px 0 0; overflow: hidden; color: var(--mnema-muted); font-size: 9.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.mnema-gallery-card.text-only .mnema-gallery-caption { min-height: 100px; }
+
+.mnema-gallery-empty {
+    display: grid;
+    grid-column: 1 / -1;
+    min-height: 220px;
+    place-items: center;
+    align-content: center;
+    gap: 10px;
+    color: var(--mnema-muted);
+    border: 1px dashed var(--mnema-border);
+    border-radius: 14px;
+    font-size: 10.5px;
+    text-align: center;
+}
+
+.mnema-gallery-empty i { color: var(--mnema-accent); font-size: 25px; opacity: 0.22; }
+
+.mnema-secrets-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.mnema-secret-group {
+    min-width: 0;
+    overflow: hidden;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 7%, transparent), 0 5px 16px -10px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-secret-group-head {
+    display: grid;
+    /* Иконка, заголовок, счётчик и две кнопки — придумать и править. */
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 11px;
+    min-height: 72px;
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--mnema-border-soft);
+}
+
+.mnema-secret-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 16%, transparent);
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.mnema-secret-group.unrevealed .mnema-secret-icon {
+    color: var(--mnema-muted);
+    background: color-mix(in srgb, var(--mnema-muted) 7%, transparent);
+    border-color: var(--mnema-border-soft);
+}
+
+.mnema-secret-group-head h4 {
+    margin: 0 0 3px;
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.25px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-secret-group-head small {
+    display: block;
+    overflow: hidden;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-secret-count {
+    display: grid;
+    min-width: 23px;
+    height: 23px;
+    padding: 0 6px;
+    place-items: center;
+    color: var(--mnema-muted);
+    background: var(--mnema-glass-hover);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 999px;
+    font-size: 10px;
+}
+
+.mnema-secret-list {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+}
+
+.mnema-secret-empty {
+    display: grid;
+    min-height: 160px;
+    place-items: center;
+    align-content: center;
+    gap: 10px;
+    padding: 20px;
+    color: var(--mnema-muted);
+    font-size: 10.5px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+.mnema-secret-empty i {
+    color: var(--mnema-accent);
+    font-size: 20px;
+    opacity: 0.22;
+}
+
+.mnema-secret-group.unrevealed .mnema-secret-empty i { color: var(--mnema-muted); }
+
+.mnema-secret-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    padding: 11px;
+    background: color-mix(in srgb, var(--mnema-text) 3%, transparent);
+    border: 1px solid transparent;
+    border-radius: 11px;
+    transition: 180ms ease;
+}
+
+.mnema-secret-item:hover {
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border-soft);
+}
+
+.mnema-secret-marker {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 9%, transparent);
+    border-radius: 7px;
+    font-size: 8px;
+}
+
+.mnema-secret-group.unrevealed .mnema-secret-marker {
+    color: var(--mnema-muted);
+    background: color-mix(in srgb, var(--mnema-muted) 8%, transparent);
+}
+
+.mnema-secret-item h5 {
+    margin: 2px 0 0;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.mnema-secret-item p {
+    margin: 5px 0 0;
+    color: var(--mnema-muted);
+    font-size: 10.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.mnema-secret-item p.mnema-secret-from {
+    margin-top: 3px;
+    font-style: italic;
+    opacity: 0.8;
+}
+
+.mnema-calendar-toolbar {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.mnema-calendar-nav,
+.mnema-calendar-period {
+    color: var(--mnema-muted);
+    background: transparent;
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 9px;
+    cursor: pointer;
+    transition: 160ms ease;
+}
+
+.mnema-calendar-nav {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    padding: 0;
+    font-size: 9px;
+}
+
+.mnema-calendar-period {
+    display: grid;
+    gap: 2px;
+    min-height: 42px;
+    padding: 5px 12px;
+    text-align: center;
+}
+
+.mnema-calendar-period strong {
+    color: var(--mnema-text);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+}
+
+.mnema-calendar-period small {
+    color: var(--mnema-muted);
+    font-size: 8.5px;
+    letter-spacing: 0.3px;
+}
+
+.mnema-calendar-nav:hover,
+.mnema-calendar-period:hover {
+    color: var(--mnema-text);
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border);
+}
+
+.mnema-calendar-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 14px 10px 11px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 15px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 7%, transparent), 0 5px 16px -10px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-calendar-day {
+    display: grid;
+    min-width: 0;
+    justify-items: center;
+    gap: 5px;
+    padding: 4px 2px 6px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    transition: 160ms ease;
+}
+
+.mnema-calendar-day.has-events:hover {
+    background: var(--mnema-glass-hover);
+    border-color: var(--mnema-border-soft);
+}
+
+.mnema-calendar-day small {
+    color: var(--mnema-muted);
+    font-size: 8px;
+    font-weight: 600;
+    letter-spacing: 0.7px;
+    opacity: 0.65;
+    text-transform: uppercase;
+}
+
+.mnema-calendar-day strong {
+    display: grid;
+    width: 31px;
+    height: 31px;
+    place-items: center;
+    color: var(--mnema-muted);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.mnema-calendar-day.has-events strong {
+    color: var(--mnema-text);
+    border-color: var(--mnema-border-soft);
+}
+
+.mnema-calendar-day.today strong {
+    color: var(--SmartThemeBlurTintColor, #111);
+    background: var(--mnema-accent);
+    border-color: transparent;
+    box-shadow: 0 3px 9px color-mix(in srgb, var(--mnema-accent) 30%, transparent);
+    font-weight: 700;
+}
+
+.mnema-calendar-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 5px;
+}
+
+.mnema-calendar-dots i {
+    width: 5px;
+    height: 5px;
+    background: var(--mnema-accent);
+    border-radius: 50%;
+}
+
+.mnema-calendar-dots i.birthday { background: #c084fc; }
+.mnema-calendar-dots i.holiday { background: #f5b84b; }
+
+/* Holidays sit above the two-column lists: they belong to the whole world, not
+   to either list, and the nearest one is what the week above is coloured by. */
+.mnema-holidays-block { margin-top: 20px; }
+#mnema_holiday_era { margin-top: -4px; color: var(--mnema-text); font-style: italic; }
+.mnema-holiday-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+
+.mnema-holiday-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 8px 6px 8px 10px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 11px;
+}
+
+.mnema-holiday-item .mnema-calendar-item-icon {
+    color: #f5b84b;
+    background: color-mix(in srgb, #f5b84b 11%, transparent);
+    border-color: color-mix(in srgb, #f5b84b 22%, transparent);
+    font-size: 11px;
+}
+
+.mnema-holiday-item.now { border-color: color-mix(in srgb, #f5b84b 45%, transparent); }
+
+/* Birthdays keep the purple of the birthday list; the protagonists' own get a
+   soft glow, since that is the one day the story must not skip. */
+.mnema-holiday-item.birthday .mnema-calendar-item-icon,
+.mnema-holiday-item.birthday .mnema-holiday-when em {
+    color: #c084fc;
+    background: color-mix(in srgb, #c084fc 11%, transparent);
+    border-color: color-mix(in srgb, #c084fc 22%, transparent);
+}
+.mnema-holiday-item.birthday.now { border-color: color-mix(in srgb, #c084fc 45%, transparent); }
+.mnema-holiday-item.own { background: linear-gradient(120deg, color-mix(in srgb, #c084fc 10%, transparent), var(--mnema-glass) 60%); }
+
+.mnema-holiday-item > div {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+}
+
+.mnema-holiday-item strong {
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-holiday-item small {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.mnema-holiday-when {
+    display: grid;
+    flex: 0 0 auto;
+    justify-items: end;
+    gap: 3px;
+}
+
+.mnema-holiday-when time { color: var(--mnema-muted); font-size: 9px; white-space: nowrap; }
+
+.mnema-holiday-when em {
+    padding: 2px 5px;
+    color: #f5b84b;
+    background: color-mix(in srgb, #f5b84b 11%, transparent);
+    border-radius: 7px;
+    font-size: 7px;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.mnema-holiday-remove {
+    flex: 0 0 auto;
+    padding: 4px;
+    color: var(--mnema-muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.mnema-holiday-item:hover .mnema-holiday-remove,
+.mnema-holiday-remove:focus-visible { opacity: 1; }
+
+@media (hover: none) { .mnema-holiday-remove { opacity: 0.6; } }
+
+.mnema-calendar-day > span {
+    width: 100%;
+    min-height: 11px;
+    overflow: hidden;
+    color: var(--mnema-muted);
+    font-size: 8px;
+    line-height: 1.3;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-calendar-day.unknown { opacity: 0.42; }
+
+.mnema-calendar-lists {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 20px;
+}
+
+.mnema-calendar-list-block { min-width: 0; }
+
+/* One line saying what the list is for — the difference between a promise and a
+   holiday is not obvious from the entries themselves. */
+.mnema-calendar-hint { margin: 4px 0 8px; color: var(--mnema-muted); font-size: 11px; line-height: 1.45; }
+.mnema-calendar-list-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 2px 8px;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.mnema-calendar-list-title span { display: flex; align-items: center; gap: 6px; }
+.mnema-calendar-list-title i { color: var(--mnema-accent); }
+.mnema-calendar-list-title b { font-size: 9px; font-weight: 500; opacity: 0.7; }
+.mnema-calendar-list-title .mnema-section-edit { margin-left: 0; padding: 0 0 0 4px; font-size: 11px; }
+.mnema-calendar-items { display: grid; gap: 6px; }
+
+.mnema-birthday-item,
+.mnema-plan-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 8px 10px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 11px;
+}
+
+.mnema-calendar-item-icon {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    place-items: center;
+    color: #c084fc;
+    background: color-mix(in srgb, #c084fc 11%, transparent);
+    border: 1px solid color-mix(in srgb, #c084fc 20%, transparent);
+    border-radius: 8px;
+    font-size: 9px;
+}
+
+.mnema-birthday-item > div,
+.mnema-plan-item > div {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 2px;
+}
+
+.mnema-birthday-item strong,
+.mnema-plan-item strong {
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-birthday-item small,
+.mnema-plan-item small {
+    overflow: hidden;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-birthday-item time,
+.mnema-plan-item time {
+    flex: 0 0 auto;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.mnema-birthday-item em {
+    padding: 2px 5px;
+    color: #c084fc;
+    background: color-mix(in srgb, #c084fc 11%, transparent);
+    border-radius: 7px;
+    font-size: 7px;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+.mnema-plan-bar {
+    width: 3px;
+    height: 28px;
+    flex: 0 0 3px;
+    background: var(--mnema-accent);
+    border-radius: 3px;
+}
+
+.mnema-calendar-empty {
+    padding: 22px 12px;
+    color: var(--mnema-muted);
+    background: var(--mnema-glass);
+    border: 1px dashed var(--mnema-border);
+    border-radius: 11px;
+    font-size: 10px;
+    text-align: center;
+}
+
+.mnema-health-card {
+    overflow: hidden;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 17px;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mnema-text) 7%, transparent), 0 7px 22px -14px var(--SmartThemeShadowColor, #000);
+}
+
+.mnema-health-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--mnema-border-soft);
+}
+
+.mnema-health-avatar {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 17%, transparent);
+    border-radius: 12px;
+    font-size: 13px;
+}
+
+.mnema-health-header > div {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+}
+
+.mnema-health-header small,
+.mnema-mood-card small {
+    color: var(--mnema-muted);
+    font-size: 8.5px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.mnema-health-header h4 {
+    margin: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mnema-health-summary {
+    padding: 4px 9px;
+    color: var(--mnema-muted);
+    background: var(--mnema-glass-hover);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 999px;
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.mnema-health-summary[data-state="warning"] {
+    color: #e88789;
+    background: color-mix(in srgb, #c95f62 10%, transparent);
+    border-color: color-mix(in srgb, #c95f62 24%, transparent);
+}
+
+.mnema-vitals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 18px;
+}
+
+.mnema-vital {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 14px;
+    background: color-mix(in srgb, var(--mnema-text) 3%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 14px;
+}
+
+.mnema-vital-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.mnema-vital-head > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--mnema-muted);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.mnema-vital-head > span i { color: var(--mnema-accent); font-size: 9px; }
+.mnema-vital-head strong { font-size: 15px; font-weight: 600; letter-spacing: -0.2px; }
+
+.mnema-vital-pill {
+    height: 12px;
+    overflow: hidden;
+    padding: 2px;
+    background: color-mix(in srgb, var(--mnema-text) 8%, transparent);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 999px;
+}
+
+.mnema-vital-pill i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--mnema-accent);
+    border-radius: inherit;
+    box-shadow: 0 0 9px color-mix(in srgb, var(--mnema-accent) 35%, transparent);
+    transition: width 600ms cubic-bezier(.16, 1, .3, 1), background 200ms ease;
+}
+
+.mnema-vital[data-level="low"] .mnema-vital-pill i { background: #d9a85c; }
+.mnema-vital[data-level="critical"] .mnema-vital-pill i { background: #c95f62; }
+.mnema-vital[data-level="unknown"] .mnema-vital-pill { opacity: 0.48; }
+.mnema-vital > small { color: var(--mnema-muted); font-size: 9.5px; }
+
+.mnema-mood-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin: 0 18px 18px;
+    padding: 12px 14px;
+    background: color-mix(in srgb, var(--mnema-accent) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 13%, transparent);
+    border-radius: 13px;
+}
+
+.mnema-mood-icon {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    place-items: center;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 10%, transparent);
+    border-radius: 10px;
+    font-size: 15px;
+}
+
+.mnema-mood-card > div { display: grid; gap: 2px; }
+.mnema-mood-card strong { font-size: 12px; font-weight: 500; }
+
+.mnema-injuries { margin-top: 20px; }
+.mnema-injuries[hidden] { display: none !important; }
+.mnema-injury-list { display: grid; gap: 7px; }
+
+.mnema-injury-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    background: color-mix(in srgb, #c95f62 7%, var(--mnema-glass));
+    border: 1px solid color-mix(in srgb, #c95f62 20%, var(--mnema-border-soft));
+    border-radius: 12px;
+}
+
+.mnema-injury-item > span {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    color: #e88789;
+    background: color-mix(in srgb, #c95f62 11%, transparent);
+    border-radius: 8px;
+    font-size: 10px;
+}
+
+.mnema-injury-item > div { display: grid; gap: 2px; }
+.mnema-injury-item strong { font-size: 11px; font-weight: 600; }
+.mnema-injury-item small { color: var(--mnema-muted); font-size: 9.5px; line-height: 1.4; }
+
+.mnema-settings-section { display: grid; gap: 14px; margin: 0 0 26px; }
+.mnema-settings-section:last-child { margin-bottom: 0; }
+.mnema-settings-section.mnema-glass-card { padding: 20px 22px; }
+
+.mnema-settings-section > h4 {
+    margin: 0;
+    color: var(--mnema-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.mnema-disclosure-body { display: grid; gap: 14px; }
+.mnema-disclosure-body.mnema-glass-card { padding: 18px 20px; }
+.mnema-toggle-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+
+.mnema-section-disclosure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 16px;
+    color: var(--mnema-text);
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 220ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.mnema-section-disclosure:hover { background: var(--mnema-glass-hover); border-color: var(--mnema-border); }
+.mnema-section-disclosure i { transition: transform 220ms cubic-bezier(.16, 1, .3, 1); }
+.mnema-section-disclosure.expanded i { transform: rotate(180deg); }
+
+#mnema_profile_fields { display: contents; }
+.mnema-field-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+
+.mnema-field {
+    display: grid;
+    /* К верху: строка полей растягивает ячейки до самой длинной подсказки, и
+       без этого лишняя высота делилась между подписью и полем — поля соседних
+       колонок вставали на разную высоту. */
+    align-content: start;
+    gap: 6px;
+    color: var(--mnema-muted);
+    font-size: 11px;
+    letter-spacing: 0.25px;
+}
+
+.mnema-field .text_pole { width: 100%; min-height: 36px; margin: 0; }
+.mnema-field-inline { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.mnema-field-inline .text_pole { flex: 1 1 auto; min-width: 0; }
+
+.mnema-inline-button {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0;
+}
+.mnema-check { display: flex !important; align-items: center; gap: 11px !important; padding: 14px 16px; }
+.mnema-check > span { display: grid; gap: 2px; }
+.mnema-check strong { color: var(--mnema-text); font-size: 12px; }
+.mnema-check small { font-size: 10px; }
+#mnema_test_connection { width: 100%; min-height: 38px; margin: 2px 0 0; }
+.mnema-hint { margin: 16px 2px 0; color: var(--mnema-muted); font-size: 11px; line-height: 1.6; }
+
+.mnema-image-model-note {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: -4px 2px 0;
+    color: var(--mnema-muted);
+    font-size: 10.5px;
+    line-height: 1.5;
+}
+
+.mnema-image-model-note i { color: var(--mnema-accent); opacity: 0.7; }
+
+.mnema-manual-note { margin: 0; color: var(--mnema-muted); font-size: 11px; line-height: 1.6; }
+#mnema_manual_run, #mnema_manual_full { width: 100%; min-height: 38px; margin: 2px 0 0; }
+#mnema_manual_run[disabled], #mnema_manual_full[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.mnema-manual-progress { display: grid; gap: 10px; padding: 16px 18px; }
+.mnema-manual-progress[hidden] { display: none !important; }
+.mnema-manual-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mnema-manual-progress-head strong { font-size: 12px; font-weight: 500; }
+
+#mnema_manual_stop {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    color: #e88789;
+    background: color-mix(in srgb, #c95f62 12%, transparent);
+    border: 1px solid color-mix(in srgb, #c95f62 30%, transparent);
+    border-radius: 9px;
+    font-size: 10.5px;
+    cursor: pointer;
+    transition: 180ms ease;
+}
+
+#mnema_manual_stop:hover { background: color-mix(in srgb, #c95f62 22%, transparent); }
+
+.mnema-manual-progress-track {
+    overflow: hidden;
+    height: 5px;
+    background: color-mix(in srgb, var(--mnema-text) 8%, transparent);
+    border-radius: 99px;
+}
+
+.mnema-manual-progress-track i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--mnema-accent) 55%, transparent), var(--mnema-accent));
+    border-radius: 99px;
+    transition: width 320ms cubic-bezier(.16, 1, .3, 1);
+}
+
+@media (max-width: 700px) {
+    .mnema-toggle-grid, .mnema-field-row { grid-template-columns: 1fr; }
+}
+
+/* Скрытые сводки остаются в чате и уходят в промпт — это только вид. */
+html[data-mnema-hide-arcs] #chat .mes.mnema-arc-message { display: none !important; }
+
+.mes.mnema-arc-message {
+    border-left: 3px solid color-mix(in srgb, var(--SmartThemeQuoteColor) 78%, transparent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--SmartThemeQuoteColor) 10%, transparent), transparent 42%);
+}
+
+.mes.mnema-arc-message .ch_name .name_text::after { content: ' · сюжетная память'; opacity: 0.55; font-size: 0.78em; font-weight: 400; }
+/* Псевдоэлемент наблюдателем перевода не берётся — язык приходит атрибутом. */
+html[data-mnema-lang="en"] .mes.mnema-arc-message .ch_name .name_text::after { content: ' · story memory'; }
+
+/* Исходные сообщения арки из чата не удаляются: на них лежат снимки состояния
+   и по ним идёт пересчёт всего чата. В ленте их заменяет полоска-раскрывашка.
+   `!important` и префикс `html body` здесь обязательны: многие пользовательские
+   темы переопределяют раскладку сообщения через `.mes { display: flex !important }`
+   (Liquid Glass Hearts, wine soaked letters и другие), и без этого свёрнутые
+   исходники остаются видимыми — полоска появляется, а стена сообщений под ней
+   никуда не девается. Запас по специфичности берём на темы, которые целятся
+   ещё и в атрибут (`#chat .mes[is_user="true"]`). */
+html body #chat .mes.mnema-arc-source:not(.mnema-arc-unfolded) { display: none !important; }
+
+html body #chat .mnema-arc-fold {
+    display: flex !important;
+    align-items: center;
+    gap: 9px;
+    margin: 6px 10px;
+    padding: 7px 12px;
+    border: 1px dashed color-mix(in srgb, var(--SmartThemeQuoteColor) 45%, transparent);
+    border-radius: 10px;
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 62%, transparent);
+    font-size: 0.82em;
+    cursor: pointer;
+    user-select: none;
+    transition: background 160ms ease, color 160ms ease;
+}
+
+#chat .mnema-arc-fold:hover {
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor) 12%, transparent);
+    color: var(--SmartThemeBodyColor);
+}
+
+#chat .mnema-arc-fold i { transition: transform 160ms ease; }
+#chat .mnema-arc-fold.open i { transform: rotate(90deg); }
+
+#chat .mes.mnema-arc-unfolded { opacity: 0.6; }
+
+@media (max-width: 700px) {
+    .mnema-popup { align-items: end; padding: 8px; }
+    .mnema-popup-card { width: 100%; height: min(720px, calc(100dvh - 16px)); min-height: 0; border-radius: 18px; }
+    .mnema-widget-body { flex-direction: row-reverse; }
+    .mnema-sidebar {
+        flex-basis: 56px;
+        align-items: center;
+        gap: 3px;
+        padding: 8px 5px;
+        border-right: 0;
+        border-left: 1px solid var(--mnema-border-soft);
+        scrollbar-width: none;
+    }
+    .mnema-sidebar::-webkit-scrollbar { display: none; }
+    .mnema-sidebar-label, .mnema-tab-label, .mnema-tab-ornament { display: none; }
+    .mnema-tab-btn { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
+    .mnema-tab-btn i { flex-basis: 18px; }
+    .mnema-tab-badge {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 7px;
+        min-width: 7px;
+        height: 7px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        color: transparent;
+    }
+    .mnema-popup-content { padding: 20px; }
+    .mnema-header-actions button span { display: none; }
+    .mnema-header-actions button { padding: 0; }
+    .mnema-tab-title { margin-bottom: 18px; font-size: 14px; }
+    .mnema-secrets-layout { grid-template-columns: 1fr; }
+    .mnema-calendar-lists { grid-template-columns: 1fr; }
+    .mnema-vitals { grid-template-columns: 1fr; }
+    .mnema-relationship-metrics { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 420px) {
+    .mnema-popup-content { padding: 16px 13px; }
+    .mnema-note-head { align-items: flex-start; flex-direction: column; }
+    .mnema-calendar-week { gap: 1px; padding-inline: 5px; }
+    .mnema-calendar-day strong { width: 28px; height: 28px; }
+    .mnema-calendar-day > span { display: none; }
+    .mnema-health-header { padding: 14px; }
+    .mnema-health-summary { display: none; }
+    .mnema-vitals { padding: 14px; }
+    .mnema-mood-card { margin: 0 14px 14px; }
+    .mnema-relationship-card { padding: 16px 13px; }
+    .mnema-relationship-people { gap: 7px; }
+    .mnema-relationship-people figure { width: 76px; }
+    .mnema-relationship-people figure > span { width: 64px; height: 64px; }
+    .mnema-relationship-link { min-width: 48px; }
+    .mnema-gallery-grid { grid-template-columns: 1fr; }
+}
+
+/* Matrix-style gallery: compact covers, expanded personal recollections. */
+.mnema-section-edit { margin-left: auto; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 6px 10px; font-size: 13px; }
+#mnema_section_editor { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 22px; border: 1px solid var(--SmartThemeBorderColor, #777); border-radius: 16px; background: var(--mnema-surface, var(--SmartThemeBlurTintColor, #24212b)); color: var(--SmartThemeBodyColor, #eee); box-shadow: 0 16px 70px #0008; }
+/* Те же значения, что и у затемнения окна: редактор открывается и поверх Мнемы,
+   и прямо из плашки под сообщением, когда за ним один голый чат. */
+#mnema_section_editor::backdrop { background: rgba(9, 8, 12, 0.82); backdrop-filter: blur(10px); }
+#mnema_section_editor header, #mnema_section_editor footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#mnema_section_editor header h3 { margin: 0; }
+#mnema_section_editor header button { border: 0; background: transparent; color: inherit; font-size: 26px; cursor: pointer; }
+#mnema_section_editor footer { justify-content: flex-end; margin-top: 20px; }
+#mnema_section_editor p { opacity: .7; font-size: 12px; }
+.mnema-edit-field { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; }
+.mnema-edit-field .text_pole { width: 100%; min-width: 0; box-sizing: border-box; }
+.mnema-edit-field textarea { resize: vertical; min-height: 85px; }
+.mnema-edit-row { border: 1px solid var(--SmartThemeBorderColor, #777); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.mnema-edit-card { padding: 0; overflow: hidden; }
+.mnema-edit-card > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding: 13px 15px; cursor: pointer; list-style: none; }
+.mnema-edit-card > summary::-webkit-details-marker { display: none; }
+.mnema-edit-card > summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.mnema-edit-card > summary small { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .6; font-size: 11px; }
+.mnema-edit-card > summary i { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 11px; opacity: .65; }
+.mnema-edit-card[open] > summary i { transform: rotate(180deg); }
+.mnema-edit-card[open] > summary { border-bottom: 1px solid var(--SmartThemeBorderColor, #777); }
+.mnema-edit-card-body { padding: 0 15px 14px; }
+.mnema-gallery-card.open { grid-column: 1 / -1; }
+.mnema-gallery-cover { position: relative; overflow: hidden; background: var(--mnema-glass); }
+.mnema-gallery-toggle { position: relative; display: block; width: 100%; aspect-ratio: 4/3; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.mnema-gallery-card.open .mnema-gallery-toggle { aspect-ratio: 16/9; }
+.mnema-gallery-toggle > img { width: 100%; height: 100%; object-fit: cover; }
+.mnema-gallery-cover-title { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 32px 13px 13px; background: linear-gradient(transparent, #000c); color: #fff; font-size: 12px; line-height: 1.4; }
+.mnema-gallery-placeholder, .mnema-gallery-loading { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding-bottom: 28px; color: var(--mnema-muted); }
+.mnema-gallery-placeholder > i, .mnema-gallery-loading > i { font-size: 28px; color: var(--mnema-accent); opacity: .65; }
+.mnema-gallery-reveal { padding: 16px; }
+.mnema-gallery-detail p { font-size: 13px; line-height: 1.7; margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mnema-gallery-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.mnema-gallery-actions .mnema-gallery-image-button { position: static; width: auto; height: auto; border-radius: 8px; padding: 7px 10px; font-size: 11px; }
+.mnema-gallery-view { position: absolute; top: 10px; right: 10px; border: 1px solid #fff4; border-radius: 50%; padding: 9px; background: #17151fcc; color: #fff; cursor: pointer; }
+#mnema_gallery_add { margin-top: 14px; width: 100%; }
+#mnema_image_viewer { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto; background: #050506ed; overscroll-behavior: contain; touch-action: pan-x pan-y pinch-zoom; }
+#mnema_image_viewer img { display: block; max-width: calc(100vw - 40px); max-height: calc(100dvh - 40px); object-fit: contain; cursor: zoom-in; }
+#mnema_image_viewer.zoom { align-items: flex-start; justify-content: flex-start; }
+#mnema_image_viewer.zoom img { flex: 0 0 auto; max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
+#mnema_image_viewer button { position: fixed; top: 15px; right: 15px; width: 36px; height: 36px; border: 1px solid #fff4; border-radius: 50%; background: #111c; color: #fff; font-size: 24px; cursor: pointer; }
+@media (max-width: 600px) { .mnema-gallery-card.open .mnema-gallery-toggle { aspect-ratio: 4/3; } }
+
+/* ── Режим «инфоблок»: плашка внутри сообщения ───────────────────────────── */
+.mnema-ib { margin: 0 0 10px; border: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 10px; background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1a1a26) 88%, transparent); font-size: 0.85em; overflow: hidden; }
+.mnema-ib-working { margin-right: auto; align-self: center; font-size: 0.8em; opacity: 0.65; }
+.mnema-ib-action.mnema-ib-icon:disabled { opacity: 0.3; cursor: wait; pointer-events: none; }
+.mnema-ib-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.mnema-ib-place { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+/* Thin SVG icons. Sized in em so every existing font-size rule keeps
+   controlling them, and painted with currentColor so they inherit the
+   colour and opacity of wherever they sit. */
+.mnema-ib-ico { width: 1.08em; height: 1.08em; flex: 0 0 auto; vertical-align: -0.17em; }
+.mnema-ib-place :is(i, svg) { opacity: 0.6; }
+.mnema-ib-place strong, .mnema-ib-time strong { display: block; line-height: 1.2; }
+.mnema-ib-place small, .mnema-ib-time small { display: block; opacity: 0.6; font-size: 0.85em; }
+.mnema-ib-place div { min-width: 0; }
+.mnema-ib-place strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-ib-time { text-align: right; flex-shrink: 0; }
+.mnema-ib-time strong { font-variant-numeric: tabular-nums; font-size: 1.15em; }
+.mnema-ib-details summary { padding: 6px 10px; border-top: 1px solid var(--SmartThemeBorderColor, #fff2); cursor: pointer; opacity: 0.75; font-size: 0.92em; }
+.mnema-ib-details summary :is(i, svg) { margin-right: 6px; }
+.mnema-ib-body { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.mnema-ib-section h6 { margin: 0 0 6px; font-size: 0.9em; opacity: 0.7; font-weight: 600; }
+.mnema-ib-section h6 :is(i, svg) { margin-right: 5px; }
+.mnema-ib-vital { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.mnema-ib-vital span { flex: 0 0 72px; opacity: 0.7; }
+.mnema-ib-vital b { flex: 0 0 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.mnema-ib-track { flex: 1; height: 5px; border-radius: 3px; background: #fff2; overflow: hidden; }
+.mnema-ib-track i { display: block; height: 100%; border-radius: 3px; background: var(--SmartThemeQuoteColor, #a78bfa); }
+.mnema-ib-tag { padding: 2px 7px; border: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 999px; font-size: 0.85em; opacity: 0.85; }
+.mnema-ib-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.mnema-ib-list li { display: flex; gap: 8px; align-items: baseline; }
+.mnema-ib-list li b { font-weight: 500; }
+.mnema-ib-list li span { margin-left: auto; opacity: 0.55; font-size: 0.85em; white-space: nowrap; }
+.mnema-ib-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.mnema-ib-action { padding: 5px 10px; border: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 7px; background: transparent; color: inherit; font-size: 0.9em; cursor: pointer; }
+.mnema-ib-action:hover { background: #fff1; }
+.mnema-ib-missing { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-style: dashed; }
+.mnema-ib-missing > :is(i, svg) { opacity: 0.6; }
+.mnema-ib-missing div { flex: 1; }
+.mnema-ib-missing small { display: block; opacity: 0.6; }
+
+/* ── Секреты: владелец и спойлер ─────────────────────────────────────────── */
+.mnema-secret-progress { height: 4px; margin: 0 0 8px; border-radius: 3px; background: #fff2; overflow: hidden; }
+.mnema-secret-progress i { display: block; height: 100%; border-radius: 3px; background: var(--SmartThemeQuoteColor, #a78bfa); transition: width 0.3s ease; }
+.mnema-secret-item.unrevealed .mnema-secret-marker { opacity: 0.45; }
+.mnema-secret-veil { opacity: 0.45; font-style: italic; font-weight: 400; }
+.mnema-secret-peek { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 1px dashed var(--SmartThemeBorderColor, #fff3); border-radius: 8px; background: transparent; color: inherit; font-size: 0.9em; cursor: pointer; opacity: 0.8; }
+.mnema-secret-peek:hover { opacity: 1; background: #fff1; }
+.mnema-ib-secrets summary { cursor: pointer; opacity: 0.8; font-size: 0.9em; font-weight: 600; }
+.mnema-ib-secrets summary :is(i, svg) { margin-right: 5px; }
+.mnema-ib-secret-count { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fff2; font-variant-numeric: tabular-nums; font-weight: 400; }
+.mnema-ib-secrets h6 { margin: 8px 0 4px; font-size: 0.88em; opacity: 0.65; }
+.mnema-ib-secrets .mnema-ib-action { margin-top: 6px; }
+
+/* Compact scene disclosure; controls stay at the entrance, not after the content. */
+.mnema-ib { --ib-accent: var(--SmartThemeQuoteColor, #b5a2d8); border-radius: 14px; line-height: 1.5; }
+.mnema-ib-details > summary { padding: 0; border: 0; opacity: 1; font-size: inherit; list-style: none; }
+.mnema-ib-details > summary::-webkit-details-marker { display: none; }
+.mnema-ib-details > summary::marker { content: ''; }
+.mnema-ib-details > summary :is(i, svg) { margin: 0; }
+.mnema-ib-head { padding: 12px 14px; gap: 12px; }
+.mnema-ib-details > summary:hover { background: #ffffff06; }
+.mnema-ib-details > summary:focus-visible, .mnema-ib-action:focus-visible, .mnema-ib-secrets > summary:focus-visible { outline: 2px solid var(--ib-accent); outline-offset: -3px; border-radius: 10px; }
+.mnema-ib-time strong { font-size: 1.3em; font-weight: 500; letter-spacing: 0.04em; }
+.mnema-ib-chevron { flex: 0 0 auto; font-size: 10px; opacity: 0.5; transition: transform 220ms ease, opacity 220ms ease; }
+.mnema-ib-details[open] > summary .mnema-ib-chevron { transform: rotate(180deg); opacity: 0.9; }
+.mnema-ib-actions { justify-content: flex-end; gap: 4px; padding: 5px 12px; border-top: 1px solid var(--SmartThemeBorderColor, #fff2); border-bottom: 1px solid var(--SmartThemeBorderColor, #fff2); }
+.mnema-ib-action.mnema-ib-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 32px; padding: 0; margin: 0; border: 0; border-radius: 9px; font-size: 12px; opacity: 0.7; box-shadow: none; transition: background 160ms ease, opacity 160ms ease; }
+.mnema-ib-action.mnema-ib-icon:hover { opacity: 1; background: color-mix(in srgb, var(--ib-accent) 15%, transparent); }
+.mnema-ib-body { gap: 10px; padding: 12px; }
+.mnema-ib-section { min-width: 0; padding: 12px; border: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 11px; background: #ffffff03; overflow-wrap: anywhere; }
+.mnema-ib-section h6 { margin: 0 0 10px; font-size: 0.85em; letter-spacing: 0.035em; opacity: 0.65; }
+.mnema-ib-meters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.mnema-ib-meter { --meter-color: var(--ib-accent); min-width: 0; }
+.mnema-ib-meter > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 0.9em; }
+.mnema-ib-meter span { opacity: 0.75; }
+.mnema-ib-meter b { font-size: 0.9em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.mnema-ib-meter.low { --meter-color: #d6aa66; }
+.mnema-ib-meter.critical { --meter-color: #d87e88; }
+.mnema-ib-meter .mnema-ib-track { height: 6px; border-radius: 99px; background: #ffffff0c; }
+.mnema-ib-meter .mnema-ib-track i { border-radius: inherit; background: var(--meter-color); transition: width 250ms ease; }
+.mnema-ib-vital-card > small { display: block; margin-top: 6px; opacity: 0.65; font-size: 0.8em; }
+/* Filled alert beside the label instead of a spelled-out line under the bar. */
+.mnema-ib-alarm { display: inline-flex; margin-left: 5px; color: #e26d7a; font-size: 0.95em; opacity: 1; vertical-align: -0.16em; }
+/* Injuries: severity and details in the open, not a colour-coded pill row. */
+.mnema-ib-injuries { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mnema-ib-injuries > li { --injury: #9aa0a6; display: flex; align-items: flex-start; gap: 9px; padding: 7px 9px; border-left: 2px solid var(--injury); border-radius: 0 7px 7px 0; background: color-mix(in srgb, var(--injury) 9%, transparent); }
+.mnema-ib-injuries > li[data-severity="moderate"] { --injury: #d6aa66; }
+.mnema-ib-injuries > li[data-severity="severe"] { --injury: #e26d7a; }
+.mnema-ib-injuries > li > :is(i, svg) { margin-top: 2px; color: var(--injury); font-size: 0.9em; }
+.mnema-ib-injuries > li > div { min-width: 0; }
+.mnema-ib-injuries b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.mnema-ib-injuries small { display: block; margin-top: 2px; font-size: 0.82em; opacity: 0.6; overflow-wrap: anywhere; }
+/* Mood is a label, not a sentence of the section: a tinted chip carrying the
+   tone the model already records but the plate never showed. */
+.mnema-ib-mood { --mood: #9aa0a6; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 0 0 12px; padding: 5px 11px 5px 9px; border: 1px solid color-mix(in srgb, var(--mood) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--mood) 12%, transparent); font-size: 0.9em; line-height: 1.35; }
+.mnema-ib-mood[data-tone="positive"] { --mood: #8fbf8a; }
+.mnema-ib-mood[data-tone="negative"] { --mood: #d98a92; }
+.mnema-ib-mood > :is(i, svg) { flex: 0 0 auto; color: var(--mood); font-size: 1.05em; }
+.mnema-ib-mood > span { min-width: 0; overflow-wrap: anywhere; }
+.mnema-ib-relationship-details > summary { padding: 0; border: 0; opacity: 1; font-size: inherit; list-style: none; cursor: pointer; }
+.mnema-ib-relationship-details > summary::-webkit-details-marker { display: none; }
+.mnema-ib-relationship-details > summary::marker { content: ''; }
+.mnema-ib-relationship-details > summary:focus-visible { outline: 2px solid var(--ib-accent); outline-offset: 4px; border-radius: 4px; }
+.mnema-ib-relationship-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.mnema-ib-relationship-heading > :is(i, svg):first-child { color: #d995ab; margin: 0; }
+.mnema-ib-relationship-heading strong { flex: 1; min-width: 0; font-size: 0.95em; font-weight: 500; }
+.mnema-ib-relationship-details[open] > summary .mnema-ib-chevron { transform: rotate(180deg); }
+.mnema-ib-relationship-details > summary .mnema-ib-meter { display: flex; align-items: center; gap: 10px; }
+.mnema-ib-relationship-details > summary .mnema-ib-meter > div:first-child { order: 1; margin: 0; font-size: 0.85em; }
+.mnema-ib-relationship-details > summary .mnema-ib-meter span { display: none; }
+.mnema-ib-relationship-details > summary .mnema-ib-track { height: 4px; }
+.mnema-ib-relationship-content { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--SmartThemeBorderColor, #fff2); }
+.mnema-ib-relationship-content > .mnema-ib-note { margin: 0 0 12px; }
+.mnema-ib-relationship-content > .mnema-ib-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.mnema-ib-relationship-heading > .mnema-ib-tag { flex: 0 0 auto; }
+.mnema-ib-meter.trust { --meter-color: #82b9dc; }
+.mnema-ib-meter.passion { --meter-color: #de8b94; }
+.mnema-ib-meter.devotion { --meter-color: #d6bc7c; }
+.mnema-ib-meter.attachment { --meter-color: #b39cda; }
+.mnema-ib-relationship-content .mnema-ib-meter b { color: var(--meter-color); }
+/* Relationship trail: every step of the ladder, so the current one is read
+   against what came before it and what is still ahead. The connecting line is a
+   border on the marker column, cut short on the last row. */
+/* Relationship trail: a scale of dots plus one card for the step in focus.
+   Every step stacked vertically weighed more than the rest of the plate put
+   together, and these titles are too long to sit side by side in a row. */
+.mnema-ib-trail { margin: 14px 0 18px; }
+/* A three-slot window: the focused step keeps the middle slot, its neighbours
+   take the sides. At either end of the ladder the missing neighbour leaves an
+   empty slot rather than sliding the focus off centre. */
+.mnema-ib-trail-rail { position: relative; width: max-content; max-width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: center; gap: 26px; padding: 4px 2px; }
+.mnema-ib-trail-rail::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 1px; background: var(--SmartThemeBorderColor, #fff2); }
+.mnema-ib-trail-slot { flex: 0 0 auto; width: 6px; height: 6px; }
+.mnema-ib-trail-slot[hidden], .mnema-ib-trail-dot[hidden] { display: none; }
+.mnema-ib-trail-dot { position: relative; flex: 0 0 auto; width: 6px; height: 6px; padding: 0; border: 1px solid var(--ib-accent); border-radius: 50%; background: var(--SmartThemeBlurTintColor, #1a1a26); cursor: pointer; transition: box-shadow 160ms ease, transform 160ms ease; }
+.mnema-ib-trail-dot[data-state="passed"] { background: var(--ib-accent); opacity: .5; }
+.mnema-ib-trail-dot[data-state="current"] { background: var(--ib-accent); }
+.mnema-ib-trail-dot[data-state="ahead"] { border-style: dashed; border-color: var(--SmartThemeBorderColor, #fff4); }
+.mnema-ib-trail-dot[aria-current="step"] { transform: scale(1.5); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ib-accent) 20%, transparent); }
+.mnema-ib-trail-dot:focus-visible { outline: 2px solid var(--ib-accent); outline-offset: 3px; }
+.mnema-ib-trail-view { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.mnema-ib-trail-cards { flex: 1; min-width: 0; text-align: center; }
+.mnema-ib-trail-card > small { display: block; font-size: 0.72em; letter-spacing: .14em; text-transform: uppercase; opacity: .4; }
+.mnema-ib-trail-card > strong { display: block; margin-top: 3px; font-weight: 500; overflow-wrap: anywhere; }
+.mnema-ib-trail-card > p { margin: 5px 0 0; font-size: 0.88em; line-height: 1.45; opacity: .55; overflow-wrap: anywhere; }
+.mnema-ib-trail-card[data-state="current"] > strong { color: var(--ib-accent); font-weight: 600; }
+.mnema-ib-trail-card[data-state="passed"] { opacity: .6; }
+.mnema-ib-trail-nav { flex: 0 0 auto; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 9px; opacity: .45; cursor: pointer; transition: background 160ms ease, opacity 160ms ease; }
+.mnema-ib-trail-nav:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, var(--ib-accent) 15%, transparent); }
+.mnema-ib-trail-nav:disabled { opacity: .15; cursor: default; }
+
+/* Next step: its own quiet card, so the one actionable line in the block stops
+   reading as another sentence of the paragraph above it. */
+.mnema-ib-next-step { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--ib-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--ib-accent) 7%, transparent); }
+.mnema-ib-next-step > small { display: flex; align-items: center; gap: 6px; font-size: 0.72em; letter-spacing: .12em; text-transform: uppercase; opacity: .55; }
+.mnema-ib-next-step > small > :is(i, svg) { color: var(--ib-accent); font-size: 0.9em; opacity: .9; }
+.mnema-ib-next-step > p { margin: 5px 0 0; font-size: 0.92em; line-height: 1.5; opacity: .8; }
+.mnema-ib-tag.mnema-ib-ahead { border-style: dashed; opacity: 0.7; font-size: 0.8em; }
+.mnema-ib-note { margin: 9px 0 0; opacity: 0.65; font-size: 0.9em; line-height: 1.5; }
+.mnema-ib-reminder { display: flex; align-items: flex-start; gap: 13px; border-left: 3px solid var(--ib-accent); }
+.mnema-ib-date-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 46px; min-height: 52px; border-radius: 9px; background: color-mix(in srgb, var(--ib-accent) 12%, transparent); color: var(--ib-accent); }
+.mnema-ib-date-tile b { font-size: 1.65em; line-height: 1.15; font-weight: 500; }
+.mnema-ib-date-tile small { font-size: 0.75em; }
+.mnema-ib-reminder > div:last-child { min-width: 0; }
+.mnema-ib-reminder h6 { margin-bottom: 4px; }
+.mnema-ib-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mnema-ib-head-row .mnema-ib-icon { margin: -6px 0; }
+.mnema-ib-secret-tools { display: flex; align-items: center; gap: 2px; }
+.mnema-ib-reminder strong { font-weight: 500; }
+.mnema-ib-reminder > div > small { display: block; margin-top: 3px; opacity: 0.65; font-size: 0.8em; }
+.mnema-ib-body .mnema-ib-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 6px 0; }
+.mnema-ib-body .mnema-ib-list li span { margin: 0; white-space: normal; opacity: 0.7; overflow-wrap: anywhere; }
+.mnema-ib-section.mnema-ib-secrets-section { padding: 0; overflow: hidden; }
+.mnema-ib-secrets > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 0; opacity: 1; list-style: none; transition: background 180ms ease; }
+.mnema-ib-secrets > summary::-webkit-details-marker { display: none; }
+.mnema-ib-secrets > summary::marker { content: ''; }
+.mnema-ib-secrets > summary:hover { background: #ffffff06; }
+.mnema-ib-secret-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mnema-ib-secret-heading > :is(i, svg) { box-sizing: border-box; display: grid; place-items: center; width: 30px; height: 30px; padding: 6px; margin: 0; border-radius: 9px; color: var(--ib-accent); background: color-mix(in srgb, var(--ib-accent) 12%, transparent); }
+.mnema-ib-secret-heading small { display: block; margin-top: 2px; font-size: 0.8em; font-weight: 400; opacity: 0.5; }
+.mnema-ib-secrets[open] > summary { border-bottom: 1px solid var(--SmartThemeBorderColor, #fff2); }
+.mnema-ib-secrets[open] > summary > .mnema-ib-chevron { transform: rotate(180deg); }
+.mnema-ib-secret-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; padding: 12px; }
+.mnema-ib-secret-column { min-width: 0; padding: 10px; border-radius: 9px; background: #ffffff03; border: 1px solid var(--SmartThemeBorderColor, #fff2); }
+.mnema-ib-secrets .mnema-ib-secret-column h6 { margin: 0 0 12px; opacity: 0.85; }
+.mnema-ib-secret-column h6 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mnema-ib-secret-column h6 > span { min-width: 0; }
+.mnema-ib-secrets h6 .mnema-ib-icon { margin: 0; width: 26px; height: 26px; min-width: 26px; border: 0; }
+.mnema-ib-secret-form[hidden] { display: none; }
+.mnema-ib-secret-form { margin-bottom: 12px; }
+.mnema-ib-secret-form input, .mnema-ib-secret-form textarea { display: block; margin-bottom: 6px; box-sizing: border-box; width: 100%; resize: vertical; padding: 8px; border: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 8px; background: #0002; color: inherit; font: inherit; }
+.mnema-ib-secret-form > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.mnema-ib-secrets .mnema-ib-list { gap: 6px; margin-top: 8px; }
+.mnema-ib-secrets .mnema-ib-list .mnema-ib-secret { flex-direction: row; gap: 10px; padding: 10px; border-radius: 8px; background: #ffffff05; }
+.mnema-ib-secret > :is(i, svg) { margin-top: 4px; opacity: 0.45; font-size: 11px; }
+.mnema-ib-secret > div { min-width: 0; flex: 1; }
+.mnema-ib-secret small { display: block; opacity: 0.45; font-size: 0.75em; }
+.mnema-ib-secret p { margin: 6px 0 0; opacity: 0.7; font-size: 0.9em; }
+.mnema-ib-secret p.mnema-ib-secret-from { margin-top: 4px; opacity: 0.55; font-size: 0.8em; font-style: italic; }
+.mnema-ib-secrets .mnema-ib-action { font-size: 0.8em; border-style: dashed; }
+@media (max-width: 420px) {
+    .mnema-ib-head { padding: 10px; gap: 8px; }
+    .mnema-ib-body { padding: 8px; }
+    .mnema-ib-section { padding: 10px; }
+    .mnema-ib-meters { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mnema-ib-chevron, .mnema-ib-meter .mnema-ib-track i, .mnema-ib-action.mnema-ib-icon { transition: none; }
+}
+
+/* Infoblock appearances. Shared here: only the chrome every theme keeps — header
+   metrics, secret columns, section ordering scaffolding. The block takes the
+   full width of the message: themes differ by where things sit, not by how hard
+   the plate is squeezed.
+
+   The body is a grid in every theme so `order` and `grid-column` work, and the
+   block is a size container so each theme can fold to one column on a narrow
+   message without depending on the viewport width. */
+.mnema-ib[data-ib-theme] { --ib-accent: #b5a27e; box-sizing: border-box; max-width: 100%; margin: 10px 0; font-size: 12px; line-height: 1.45; isolation: isolate; container-type: inline-size; container-name: mnemaib; }
+.mnema-ib[data-ib-theme] *, .mnema-ib-theme-picker * { box-sizing: border-box; }
+.mnema-ib[data-ib-theme] .mnema-ib-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.mnema-ib[data-ib-theme] .mnema-ib-body > .mnema-ib-section { min-width: 0; }
+/* Key/value rows, shared by every theme that uses them. A grid, not flex: the
+   section sets `overflow-wrap: anywhere`, so a flex key with nothing stopping it
+   from shrinking collapses to one character per line. The `auto` track plus
+   normal wrapping keeps the key on its own words, and the value stays flush left
+   — outfit lines are prose, and ragged-left prose is unreadable. */
+.mnema-ib[data-ib-theme] .mnema-ib-section > .mnema-ib-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 14px; }
+.mnema-ib[data-ib-theme] .mnema-ib-section > .mnema-ib-list > li b { overflow-wrap: normal; }
+.mnema-ib[data-ib-theme] .mnema-ib-section > .mnema-ib-list > li span { margin: 0; text-align: left; }
+.mnema-ib[data-ib-theme] .mnema-ib-head { padding: 9px 11px; gap: 9px; }
+.mnema-ib[data-ib-theme] .mnema-ib-place strong { white-space: normal; overflow-wrap: anywhere; font-size: 12px; font-weight: 500; }
+.mnema-ib[data-ib-theme] .mnema-ib-time strong { font-size: 17px; }
+.mnema-ib[data-ib-theme] .mnema-ib-meter.trust { --meter-color: #8baf89; }
+.mnema-ib[data-ib-theme] .mnema-ib-meter.attachment { --meter-color: #c7a173; }
+.mnema-ib[data-ib-theme] .mnema-ib-actions { padding: 3px 8px; gap: 3px; }
+.mnema-ib[data-ib-theme] .mnema-ib-action.mnema-ib-icon { width: 28px; height: 28px; min-width: 28px; font-size: 11px; }
+.mnema-ib[data-ib-theme] .mnema-ib-clock-face { font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; letter-spacing: -.04em; }
+.mnema-ib[data-ib-theme] .mnema-ib-relationship-heading { flex-wrap: wrap; gap: 6px; }
+.mnema-ib[data-ib-theme] .mnema-ib-relationship-heading > .mnema-ib-tag { max-width: 100%; white-space: normal; }
+.mnema-ib[data-ib-theme] .mnema-ib-secret-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; padding: 9px; }
+.mnema-ib[data-ib-theme] .mnema-ib-section.mnema-ib-secrets-section { padding: 0; }
+.mnema-ib[data-ib-theme] .mnema-ib-secrets > summary { padding: 9px; gap: 8px; }
+.mnema-ib[data-ib-theme] .mnema-ib-secret-heading { gap: 7px; }
+.mnema-ib[data-ib-theme] .mnema-ib-secret-heading > :is(i, svg) { width: 24px; height: 24px; border-radius: 7px; }
+
+/* Compact: a spec sheet. One column, but each section is a single wide row —
+   heading in a fixed label gutter on the left, every value aligned in one column
+   on the right. Reading order is the plain one: what they wear, how they are,
+   where they stand, what is next. */
+.mnema-ib[data-ib-theme="classic"] { border-radius: 8px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-body { padding: 0; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-outfits { order: 1; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-vitals { order: 2; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-relationship { order: 3; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-plan-section { order: 4; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-secrets-section { order: 5; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; column-gap: 14px; padding: 8px 12px; border: 0; border-top: 1px solid var(--SmartThemeBorderColor, #fff2); border-radius: 0; background: transparent; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-body > .mnema-ib-section:first-child { border-top: 0; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section > * { grid-column: 2; }
+/* The heading spans every row of its own section, so a tall value column keeps a
+   single label beside it rather than repeating one per row. */
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section > h6 { grid-column: 1; grid-row: 1 / span 30; margin: 0; padding-top: 1px; font-size: 10px; font-weight: 500; line-height: 1.35; letter-spacing: 0; opacity: .5; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section > h6 :is(i, svg) { display: none; }
+/* Headings that carry a button need the full width: 64px would crush them. */
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section > h6.mnema-ib-head-row { grid-column: 1 / -1; grid-row: auto; margin-bottom: 4px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-relationship, .mnema-ib[data-ib-theme="classic"] .mnema-ib-secrets-section { display: block; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-section > .mnema-ib-list > li { padding: 2px 0; }
+/* One-line meters: label, bar and value share a row instead of stacking. */
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-meter { display: grid; grid-template-columns: 56px minmax(0, 1fr) 26px; align-items: center; column-gap: 7px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-meter > div:first-child { display: contents; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-meter span { grid-column: 1; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-meter b { grid-column: 3; font-size: 10px; text-align: right; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-track { grid-column: 2; height: 4px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-mood { margin: 0 0 6px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-note { margin-top: 4px; font-size: 10px; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-reminder { border-left: 0; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-reminder > .mnema-ib-date-tile { grid-column: 1; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 4px; flex-basis: auto; min-height: 0; padding-top: 1px; background: transparent; border-radius: 0; }
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-reminder > .mnema-ib-date-tile b { font-size: 14px; }
+
+/* Clock: a widget, not a panel. Everything is centred on one axis, the numbers
+   carry the meaning and the labels shrink under them; sections are separated by
+   air and a short hairline rather than by boxes. */
+/* Clock borrows the user's own theme instead of carrying a colour of its own:
+   it has no plate, no border and no background, so an invented accent had
+   nothing to belong to and simply tinted everything green. Semantic colours —
+   metric hues, severity, mood tone, the critical alert — keep their own values;
+   only the decorative accent follows the theme. */
+.mnema-ib[data-ib-theme="glass"] { --ib-accent: var(--SmartThemeQuoteColor, #b5a2d8); --SmartThemeBorderColor: color-mix(in srgb, currentColor 16%, transparent); border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+/* A column of two centred rows. Not a grid: the full-width capsule would hand
+   its width to the tracks holding the clock, and there would be no slack left
+   to centre them with. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-glass-head { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 5px 0 0; }
+.mnema-ib-glass-time { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-clock-face { font-size: 32px; font-weight: 300; align-self: center; }
+.mnema-ib-glass-meta { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-left: 1px solid var(--SmartThemeBorderColor); padding: 1px 7px 1px 10px; font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.mnema-ib-glass-meta > span { font-variant-numeric: tabular-nums; }
+.mnema-ib-glass-meta small { color: inherit; font-size: 10px; opacity: .7; }
+/* Hugs its label rather than spanning the block: justify-self keeps the capsule
+   at content width, the max-width stops a long place name from reaching the
+   edges anyway. */
+.mnema-ib-glass-place { max-width: min(100%, 440px); display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 12px; background: color-mix(in srgb, currentColor 4%, transparent); }
+.mnema-ib-glass-place strong { font-size: 11px; font-weight: 450; text-align: center; overflow-wrap: anywhere; }
+.mnema-ib-glass-place > :is(i, svg) { opacity: .6; font-size: 10px; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-details > summary:hover { background: transparent; }
+/* Time leads here, so the plan comes first and the numbers are the big type.
+   Wide enough, the block splits: readings on the left, a narrow summary rail on
+   the right. Everything stays flush left — centred text made the numerals drift
+   off their own axis. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-plan-section { order: 1; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-vitals { order: 2; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-relationship { order: 3; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-outfits { order: 4; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-secrets-section { order: 5; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-body { padding: 14px 0 0; gap: 18px; }
+/* Nothing here is a filled card, so a section has no reason to stretch to its
+   row — it would only push its own content around. Frost and Terminal must keep
+   stretching: their 1px gaps are drawn by the body background behind the cells. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-body > .mnema-ib-section { align-self: start; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-section { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-section > h6, .mnema-ib[data-ib-theme="glass"] .mnema-ib-reminder h6 { margin: 0 0 10px; padding-bottom: 7px; border-bottom: 1px solid var(--SmartThemeBorderColor); font-size: 9px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; opacity: .45; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-section > h6 :is(i, svg), .mnema-ib[data-ib-theme="glass"] .mnema-ib-reminder h6 > span > :is(i, svg) { display: none; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-section > .mnema-ib-list > li { padding: 5px 0; }
+/* Value first and large, label beneath it: the widget reading of a meter. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-meters { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 16px 18px; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-meters .mnema-ib-meter > div:first-child { flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 1px; margin-bottom: 8px; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-meters .mnema-ib-meter b { order: -1; font-size: 26px; font-weight: 200; line-height: 1; letter-spacing: -.03em; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-meters .mnema-ib-meter span { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; opacity: .45; }
+/* Every bar in this theme is a hairline — the phase meter in the relationship
+   summary and the disclosure meter in a secret column sat at 6px and were the
+   only heavy strokes left. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-track { height: 2px; background: color-mix(in srgb, currentColor 12%, transparent); }
+/* Top-aligned, never centred: this section shares a grid row with the
+   relationship block, so when that one is expanded the row grows and any
+   centred content here drifts into the middle of the empty height. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-reminder { align-items: flex-start; gap: 14px; border-left: 0; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-reminder > div:last-child { flex: 1; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-reminder strong { display: block; font-size: 15px; font-weight: 400; }
+/* Centred against the text beside it, which is safe only because the section is
+   `align-self: start` and therefore exactly as tall as its own content — align
+   the whole flex container instead and an expanded neighbour drags this down. */
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-date-tile { align-self: center; flex: 0 0 auto; min-height: 0; padding: 7px 13px; border-radius: 4px; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-date-tile b { font-size: 24px; font-weight: 200; }
+.mnema-ib[data-ib-theme="glass"] .mnema-ib-actions { justify-content: flex-end; border: 0; padding: 6px 0 0; }
+
+/* Frost: a single translucent lens with a soft blur and light-catching edges.
+   The body is one uninterrupted pane — no inner cards would survive the blur —
+   so sections are edge-to-edge rows split by hairlines, with values flushed
+   right against their keys. Roomy on purpose: this is the airy theme. */
+.mnema-ib[data-ib-theme="frost"] { --ib-accent: #b9c3a6; --SmartThemeBorderColor: color-mix(in srgb, currentColor 17%, transparent); background: linear-gradient(125deg, #ffffff20, #ffffff03 45%, #d8d7bd12), color-mix(in srgb, var(--SmartThemeBlurTintColor, #24251f) 18%, transparent); border: 1px solid #ffffff30; border-bottom-color: #ffffff14; border-radius: 15px; backdrop-filter: blur(20px) saturate(135%); -webkit-backdrop-filter: blur(20px) saturate(135%); box-shadow: inset 0 1px 0 #ffffff38, inset 1px 0 0 #ffffff0c, 0 5px 16px #00000014; overflow: hidden; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-frost-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; }
+.mnema-ib-frost-place { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.mnema-ib-frost-place strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.mnema-ib-frost-place > :is(i, svg) { font-size: 10px; opacity: .6; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-clock-face { grid-column: 2; grid-row: 1 / 3; font-size: 26px; font-weight: 300; }
+.mnema-ib-frost-meta { min-width: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 10px; opacity: .7; }
+.mnema-ib-frost-meta small { color: inherit; font-size: inherit; }
+/* Mood leads: the lens opens on the relationship, then the body, then the
+   surface details. Wide enough it becomes a two-column tile field. */
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-relationship { order: 1; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-vitals { order: 2; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-outfits { order: 3; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-plan-section { order: 4; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-secrets-section { order: 5; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-body { padding: 0; gap: 0; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-section { padding: 13px 14px; border: 0; border-top: 1px solid #ffffff14; border-radius: 0; background: transparent; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-body > .mnema-ib-section:first-child { border-top: 0; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-relationship { border-top: 0; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-section > h6, .mnema-ib[data-ib-theme="frost"] .mnema-ib-reminder h6 { margin: 0 0 11px; font-size: 9px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; opacity: .5; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-section > .mnema-ib-list > li { padding: 7px 0; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-section > .mnema-ib-list > li + li { border-top: 1px solid #ffffff0d; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-meters { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-meters .mnema-ib-meter > div:first-child { margin-bottom: 5px; font-size: 10px; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-meters .mnema-ib-track { height: 3px; background: #ffffff14; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-reminder { align-items: center; gap: 13px; border-left: 0; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-date-tile { flex-basis: 42px; min-height: 46px; border-radius: 12px; background: #ffffff0f; color: inherit; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-actions { background: #ffffff04; border-color: #ffffff14; }
+.mnema-ib[data-ib-theme="frost"] .mnema-ib-secret-column { background: #ffffff04; }
+
+/* Journal: a pocket notebook. Sections read as diary entries — a serif caption
+   trailing a rule, then running text: list rows become em-dashed lines with the
+   value in italics, not a right-aligned data column. */
+.mnema-ib[data-ib-theme="journal"] { --ib-accent: #926039; --SmartThemeTextColor: #3e382c; --SmartThemeBorderColor: #d0c1a5; color: #3e382c; background: #f1e8d6; background-image: repeating-linear-gradient(0deg, #8c714404 0px, #8c714404 1px, transparent 1px, transparent 4px); border: 1px solid #d0c1a5; border-radius: 2px 2px 9px 2px; box-shadow: 2px 2px 0 #c4b59933; text-shadow: none; font-family: Georgia, 'Times New Roman', serif; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-journal-head { display: block; padding: 8px 11px; }
+.mnema-ib-journal-dateline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-bottom: 4px; border-bottom: 1px solid #c9b99b; font: 10px/1.3 system-ui, sans-serif; }
+.mnema-ib-journal-place { padding: 5px 0 4px; font-size: 18px; line-height: 1.15; font-weight: 500; overflow-wrap: anywhere; }
+.mnema-ib-journal-footer { border-top: 1px solid #d8cbb3; padding-top: 3px; }
+.mnema-ib-journal-footer > small { font: 10px/1.3 system-ui, sans-serif; }
+.mnema-ib[data-ib-theme="journal"] :is(small, button, i, svg) { color: inherit; }
+/* A diary entry reads in the order it was lived: how she felt, what she wore,
+   who she met, what is promised. Stays one column at any width — running text
+   in two columns would have to be re-read, not read. */
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-vitals { order: 1; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-outfits { order: 2; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-relationship { order: 3; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-plan-section { order: 4; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-secrets-section { order: 5; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-body { padding: 2px 15px 14px; gap: 0; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section { padding: 10px 0; border: 0; border-radius: 0; background: transparent; line-height: 1.65; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section + .mnema-ib-section { border-top: 1px solid #c9b99b66; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > h6, .mnema-ib[data-ib-theme="journal"] .mnema-ib-reminder h6 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: #785638; font: italic 400 12px/1.4 Georgia, 'Times New Roman', serif; letter-spacing: 0; opacity: 1; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > h6 :is(i, svg), .mnema-ib[data-ib-theme="journal"] .mnema-ib-reminder h6 > span > :is(i, svg) { display: none; }
+/* The caption trails off into a rule — only where no button sits on that line. */
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > h6:not(.mnema-ib-head-row)::after { content: ''; flex: 1; height: 1px; background: #c9b99b; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list { gap: 2px; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list > li { display: block; padding: 2px 0 2px 13px; text-indent: -13px; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list > li::before { content: '— '; opacity: .5; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list > li b { font-weight: 600; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list > li b::after { content: ':'; font-weight: 400; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-section > .mnema-ib-list > li span { margin-left: 5px; font-style: italic; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meters .mnema-ib-meter > div:first-child { margin-bottom: 3px; font: italic 11px/1.3 Georgia, 'Times New Roman', serif; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meters .mnema-ib-meter b { font: 500 11px/1.3 Georgia, 'Times New Roman', serif; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-mood { margin: 0 0 8px; font-style: italic; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-actions { border-bottom: 0; margin: 0 11px; padding: 3px 0; justify-content: flex-start; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meter.trust { --meter-color: #59744b; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meter.passion { --meter-color: #a75549; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meter.devotion { --meter-color: #96702f; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meter.attachment { --meter-color: #83643d; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-meter .mnema-ib-track { border-radius: 0; height: 3px; background: #daceb7; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-note, .mnema-ib[data-ib-theme="journal"] .mnema-ib-list li span { opacity: .85; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-reminder { gap: 11px; border-left: 0; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-date-tile { flex-basis: 34px; min-height: 0; padding-top: 2px; border-right: 1px solid #c9b99b; background: transparent; color: #785638; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-date-tile b { font: 600 20px/1 Georgia, 'Times New Roman', serif; }
+/* Ink markers on paper: the dot is punched out of the page, not floated over it. */
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-trail-dot { background: #f1e8d6; border-color: #926039; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-trail-dot[data-state="passed"], .mnema-ib[data-ib-theme="journal"] .mnema-ib-trail-dot[data-state="current"] { background: #926039; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-trail-rail::before { background: #c9b99b; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-trail-card[data-state="current"] > strong { color: #785638; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-secret-column { background: #e8dcc566; border-radius: 2px; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-tag, .mnema-ib[data-ib-theme="journal"] .mnema-ib-date-tile, .mnema-ib[data-ib-theme="journal"] .mnema-ib-mood { border-radius: 2px; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-secret-form input, .mnema-ib[data-ib-theme="journal"] .mnema-ib-secret-form textarea { background: #fff8e9; }
+
+/* Terminal: an instrument readout. Rows are LABEL·······VALUE with dotted
+   leaders, micro uppercase keys and segmented bars — a table of data, where the
+   hairline grid between sections stands in for cell borders. */
+.mnema-ib[data-ib-theme="terminal"] { --ib-accent: #e7b263; --SmartThemeTextColor: #e2dccd; --SmartThemeBorderColor: #45443a; color: #e2dccd; background: #232521; border: 1px solid #45443a; border-top: 2px solid #c79752; border-radius: 3px; box-shadow: 0 4px 12px #0002; text-shadow: none; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-terminal-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; padding: 9px 10px; gap: 10px; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-clock-face { color: #efbd70; font-size: 24px; letter-spacing: -.06em; padding-right: 10px; border-right: 1px solid #45443a; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-clock-face small { display: block; margin-top: 5px; color: #b3b2a5; font: 9px/1.3 system-ui, sans-serif; letter-spacing: 0; }
+.mnema-ib-terminal-place { min-width: 0; overflow-wrap: anywhere; }
+.mnema-ib-terminal-place strong { display: block; font-size: 11px; font-weight: 500; line-height: 1.35; }
+.mnema-ib-terminal-place small { display: block; margin-top: 3px; color: #b3b2a5; font-size: 10px; }
+/* A readout puts the instruments first: vitals, then the relationship gauges,
+   then the schedule; plain text sinks to the bottom. Widens into a real
+   dashboard grid, where the 1px gaps double as cell borders. */
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-vitals { order: 1; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-relationship { order: 2; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-plan-section { order: 3; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-outfits { order: 4; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-secrets-section { order: 5; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-body { gap: 1px; padding: 1px 0 0; background: #45443a; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section { padding: 8px 10px; border: 0; border-radius: 0; background: #232521; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section > h6, .mnema-ib[data-ib-theme="terminal"] .mnema-ib-reminder h6 { margin: 0 0 7px; color: #efbd70; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+/* The value is capped at 60% so a long outfit line wraps inside its own column
+   instead of squeezing the leader out of existence. */
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section > .mnema-ib-list > li { display: grid; grid-template-columns: auto minmax(14px, 1fr) minmax(0, 60%); align-items: baseline; gap: 0 8px; padding: 3px 0; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section > .mnema-ib-list > li b { grid-column: 1; color: #b3b2a5; font-size: 10px; font-weight: 400; letter-spacing: .06em; text-transform: uppercase; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section > .mnema-ib-list > li::after { content: ''; grid-column: 2; align-self: center; border-bottom: 1px dotted #55544a; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-section > .mnema-ib-list > li span { grid-column: 3; margin: 0; font-size: 11px; opacity: .95; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-meters .mnema-ib-meter > div:first-child { margin-bottom: 4px; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-meters .mnema-ib-meter b { color: #efbd70; font-size: 10px; text-transform: none; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-meters .mnema-ib-track { height: 7px; background: #1c1e1b; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-note { margin-top: 6px; font-size: 10px; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-reminder { gap: 10px; border-left: 0; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-date-tile { flex-basis: 38px; min-height: 42px; border: 1px solid #45443a; background: #1c1e1b; color: #efbd70; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-date-tile b { font-size: 18px; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-actions { justify-content: flex-start; border-bottom: 0; background: #1c1e1b; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-track { border-radius: 0; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-track i { border-radius: 0; background-image: repeating-linear-gradient(90deg, transparent 0px, transparent 5px, #232521 5px, #232521 7px); }
+/* Square markers and a hard rule: the readout has no round corners anywhere. */
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-trail-dot { border-radius: 0; background: #232521; border-color: #c79752; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-trail-dot[data-state="passed"], .mnema-ib[data-ib-theme="terminal"] .mnema-ib-trail-dot[data-state="current"] { background: #efbd70; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-trail-rail::before { background: #45443a; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-trail-card > strong { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-secret-column { border-radius: 2px; background: #1c1e1b; }
+.mnema-ib[data-ib-theme="terminal"] .mnema-ib-date-tile, .mnema-ib[data-ib-theme="terminal"] .mnema-ib-tag, .mnema-ib[data-ib-theme="terminal"] .mnema-ib-action, .mnema-ib[data-ib-theme="terminal"] .mnema-ib-mood { border-radius: 2px; }
+/* Where the themes actually part ways. Below this width every theme is a single
+   column — there is no honest way to split 300px. Above it each one claims the
+   room differently: Compact widens its label gutter and stays one column, Clock
+   splits into readings plus a summary rail, Frost tiles, Terminal becomes a
+   dashboard grid, Journal deliberately refuses to split. */
+@container mnemaib (min-width: 420px) {
+    .mnema-ib[data-ib-theme="classic"] .mnema-ib-section { grid-template-columns: 124px minmax(0, 1fr); column-gap: 18px; }
+    .mnema-ib[data-ib-theme="classic"] .mnema-ib-meters { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 22px; }
+    .mnema-ib[data-ib-theme="classic"] .mnema-ib-meters .mnema-ib-meter { grid-template-columns: 96px minmax(0, 1fr) 32px; }
+    .mnema-ib[data-ib-theme="terminal"] .mnema-ib-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mnema-ib[data-ib-theme="terminal"] .mnema-ib-vitals, .mnema-ib[data-ib-theme="terminal"] .mnema-ib-secrets-section { grid-column: 1 / -1; }
+}
+@container mnemaib (min-width: 520px) {
+    .mnema-ib[data-ib-theme="frost"] .mnema-ib-body { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1px; background: #ffffff14; }
+    .mnema-ib[data-ib-theme="frost"] .mnema-ib-section { background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #24251f) 14%, transparent); }
+    .mnema-ib[data-ib-theme="frost"] .mnema-ib-relationship, .mnema-ib[data-ib-theme="frost"] .mnema-ib-secrets-section { grid-column: 1 / -1; }
+    .mnema-ib[data-ib-theme="frost"] .mnema-ib-meters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; }
+}
+@container mnemaib (min-width: 560px) {
+    /* Columns are auto-fit, not hand-assigned: half these sections only render
+       when their tracking is on, and pinning them to a fixed side leaves a hole
+       the width of the block whenever one is missing. */
+    .mnema-ib[data-ib-theme="glass"] .mnema-ib-body { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); column-gap: 30px; }
+    .mnema-ib[data-ib-theme="glass"] .mnema-ib-secrets-section { grid-column: 1 / -1; }
+}
+@container mnemaib (min-width: 660px) {
+    .mnema-ib[data-ib-theme="terminal"] .mnema-ib-body { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mnema-ib[data-ib-theme="terminal"] .mnema-ib-vitals { grid-column: span 2; }
+    .mnema-ib[data-ib-theme="terminal"] .mnema-ib-secret-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* The alert lives inside the meter label, and that label is dimmed with opacity
+   in several themes — opacity applies to the whole subtree, so the filled icon
+   would fade with the text. Where an alert is present we dim the label through
+   a transparent colour instead and let the icon keep its own. Placed after every
+   theme block so it outranks their label rules. */
+.mnema-ib[data-ib-theme] .mnema-ib-meters .mnema-ib-meter span:has(.mnema-ib-alarm),
+.mnema-ib .mnema-ib-meter span:has(.mnema-ib-alarm) { opacity: 1; color: color-mix(in srgb, currentColor 58%, transparent); }
+
+/* Theme picker: native radios remain keyboard-accessible. */
+.mnema-ib-theme-picker { min-width: 0; margin: 18px 0; padding: 16px; border: 1px solid var(--mnema-border-soft, #8884); border-radius: 14px; }
+.mnema-ib-theme-picker legend { padding: 0 8px; font-size: 13px; }
+.mnema-ib-theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mnema-ib-theme-option { position: relative; cursor: pointer; min-width: 0; }
+.mnema-ib-theme-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.mnema-ib-theme-card { display: flex; height: 100%; flex-direction: column; gap: 5px; padding: 10px; border: 1px solid #8884; border-radius: 10px; background: #88888808; transition: border-color 150ms, background 150ms; }
+.mnema-ib-theme-card > strong { font-size: 12px; font-weight: 600; }
+.mnema-ib-theme-card > small { font-size: 10px; line-height: 1.5; opacity: .7; }
+.mnema-ib-theme-option input:checked + .mnema-ib-theme-card { border-color: #b99764; background: #b9976414; box-shadow: inset 0 0 0 1px #b99764; }
+.mnema-ib-theme-option input:focus-visible + .mnema-ib-theme-card { outline: 2px solid currentColor; outline-offset: 3px; }
+.mnema-ib-theme-sample { height: 54px; padding: 8px; display: grid; gap: 5px; align-content: center; border-radius: 6px; background: #353632; color: #e1ddcf; }
+.mnema-ib-theme-sample b { font: 500 16px/1.2 system-ui, sans-serif; }
+.mnema-ib-theme-sample i { height: 3px; width: 65%; background: currentColor; opacity: .25; border-radius: 2px; }
+/* Each sample echoes its theme's body rhythm: dense rows, centred stack, airy
+   rows, ruled entries, segmented readout. */
+.mnema-ib-theme-sample[data-theme="classic"] { grid-template-columns: 1fr 1fr; gap: 3px; }
+.mnema-ib-theme-sample[data-theme="classic"] b { grid-column: 2; grid-row: 1 / 4; text-align: right; }
+.mnema-ib-theme-sample[data-theme="classic"] i { width: 100%; height: 2px; }
+/* Neutral, like the theme itself: it takes its accent from SillyTavern. */
+.mnema-ib-theme-sample[data-theme="glass"] { background: transparent; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); color: inherit; }
+.mnema-ib-theme-sample[data-theme="glass"] b { font-size: 22px; font-weight: 300; }
+.mnema-ib-theme-sample[data-theme="glass"] i { width: 58%; height: 2px; }
+.mnema-ib-theme-sample[data-theme="glass"] i:last-child { display: none; }
+.mnema-ib-theme-sample[data-theme="journal"] { background: #f1e8d6; color: #735338; border-radius: 1px; grid-template-columns: 1fr 1fr; }
+.mnema-ib-theme-sample[data-theme="journal"] b { grid-column: 1 / -1; font-family: Georgia, serif; font-style: italic; border-bottom: 1px solid #a7916b; padding-bottom: 5px; }
+.mnema-ib-theme-sample[data-theme="journal"] i { border-radius: 0; width: 100%; }
+.mnema-ib-theme-sample[data-theme="journal"] i:last-child { width: 55%; }
+.mnema-ib-theme-sample[data-theme="terminal"] { background: #232521; color: #efbd70; border-top: 2px solid #c79752; border-radius: 1px; grid-template-columns: 1fr 1fr; }
+.mnema-ib-theme-sample[data-theme="terminal"] b { grid-row: 1 / 4; font-family: ui-monospace, monospace; }
+.mnema-ib-theme-sample[data-theme="terminal"] i { width: 100%; border-radius: 0; opacity: .5; background-image: repeating-linear-gradient(90deg, transparent 0, transparent 4px, #232521 4px, #232521 6px); }
+.mnema-ib-theme-sample[data-theme="frost"] { grid-template-columns: 1fr 1fr; background: linear-gradient(120deg, #d9dfcc33, #ffffff08); color: inherit; border: 1px solid #ffffff38; border-radius: 10px; box-shadow: inset 0 1px 0 #ffffff40; }
+.mnema-ib-theme-sample[data-theme="frost"] b { grid-column: 2; grid-row: 1 / 4; text-align: right; font-size: 22px; font-weight: 300; }
+@media (prefers-reduced-motion: reduce) {
+    .mnema-ib[data-ib-theme] *, .mnema-ib-theme-card { transition: none !important; animation: none !important; }
+}
+/* ---------- Журнал отладки ---------- */
+.mnema-debug-count { color: var(--mnema-muted); font-size: 11px; margin-left: auto; }
+.mnema-debug-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mnema-debug-actions .menu_button { width: auto; margin: 0; }
+.mnema-debug-list { display: flex; flex-direction: column; gap: 3px; max-height: 420px; overflow-y: auto; font-size: 11px; }
+.mnema-debug-row { border-radius: 6px; background: #0001; }
+.mnema-debug-row > summary, div.mnema-debug-row { display: grid; grid-template-columns: 14px auto auto minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 8px; }
+.mnema-debug-row > summary { cursor: pointer; list-style: none; }
+.mnema-debug-row > summary::-webkit-details-marker { display: none; }
+.mnema-debug-row time { color: var(--mnema-muted); font-variant-numeric: tabular-nums; }
+.mnema-debug-row span { overflow-wrap: anywhere; }
+.mnema-debug-row i { color: var(--mnema-muted); }
+.mnema-debug-row.warn i { color: #e0a85a; }
+.mnema-debug-row.error i, .mnema-debug-row.error span { color: #e07a6a; }
+.mnema-debug-row.request i, .mnema-debug-row.response i { color: var(--mnema-accent); }
+.mnema-debug-row pre { margin: 0; padding: 6px 10px 8px 30px; max-height: 300px; overflow: auto; white-space: pre-wrap; font-size: 10.5px; opacity: 0.85; }
+
+/* Полосы прокрутки в окне Mnema не показываем: прокрутка колесом, тачпадом и
+   пальцем остаётся, пропадают только сами полосы. */
+#mnema_popup,
+#mnema_popup * { scrollbar-width: none; }
+#mnema_popup::-webkit-scrollbar,
+#mnema_popup *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Плотная карточка настроек: заголовок, подсказка и содержимое без воздушных
+   зазоров сетки, отступов шапки и подсказки, сложенных друг с другом. */
+.mnema-settings-section.mnema-compact-card { gap: 8px; }
+.mnema-compact-card > .mnema-section-head,
+.mnema-compact-card > h4 { margin: 0; }
+.mnema-compact-card > .mnema-hint { margin: 0; }
+
+/* Сводка: у каждой карточки свой отступ снизу, а у карточки локации его не было —
+   она общая с вкладкой «Мир», — и следующая прилипала к ней вплотную. Один
+   отступ на все карточки сводки, какие бы из них ни были видны. */
+.mnema-tab-panel[data-mnema-panel="overview"] > .mnema-glass-card { margin-top: 0; margin-bottom: 16px; }
+
+/* ── People ─────────────────────────────────────────────────────────────── */
+.mnema-people { display: grid; gap: 18px; margin-top: 12px; }
+.mnema-people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+
+.mnema-person {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    padding: 10px 10px 11px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 12px;
+}
+.mnema-person.gone { opacity: 0.55; }
+.mnema-person header { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.mnema-person header > div { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.mnema-person strong { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-person header small { overflow: hidden; color: var(--mnema-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-person > p { margin: 0; color: var(--mnema-muted); font-size: 10px; line-height: 1.4; }
+
+.mnema-person-avatar {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    place-items: center;
+    color: var(--mnema-accent);
+    background: color-mix(in srgb, var(--mnema-accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mnema-accent) 24%, transparent);
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.mnema-person-birthday { color: var(--mnema-muted); font-size: 9px; }
+.mnema-person-birthday i { color: #c084fc; }
+.mnema-person-birthday b { color: #c084fc; font-weight: 700; }
+.mnema-person-gone { color: var(--mnema-muted); font-size: 9px; }
+
+/* Relation bar: zero sits in the middle, warmth grows to the right, hostility to the left. */
+.mnema-person-rel { display: grid; grid-template-columns: minmax(0, 72px) 1fr; align-items: center; gap: 2px 8px; }
+.mnema-person-rel-who { overflow: hidden; color: var(--mnema-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-person-rel-track { position: relative; height: 4px; background: color-mix(in srgb, var(--mnema-text) 10%, transparent); border-radius: 2px; }
+.mnema-person-rel-track::after { position: absolute; top: -2px; left: 50%; width: 1px; height: 8px; background: var(--mnema-border-soft); content: ''; }
+.mnema-person-rel-track i { position: absolute; top: 0; bottom: 0; background: #7dd3a8; border-radius: 2px; }
+.mnema-person-rel.negative .mnema-person-rel-track i { background: #f08a8a; }
+.mnema-person-rel small { grid-column: 2; color: var(--mnema-muted); font-size: 9px; line-height: 1.3; }
+
+.mnema-person-remove {
+    flex: 0 0 auto;
+    padding: 4px;
+    color: var(--mnema-muted);
+    background: none;
+    border: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.mnema-person:hover .mnema-person-remove,
+.mnema-person-remove:focus-visible { opacity: 1; }
+@media (hover: none) { .mnema-person-remove { opacity: 0.6; } }
+
+
+
+/* ── People in the infoblock: category pills and a card gallery, as in Hearthtide.
+   Plain rgba colours only: the cards sit inside every theme, and mixing against
+   currentColor there is both theme-dependent and needless. */
+.mnema-ib .mnema-ib-subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 9px; }
+.mnema-ib .mnema-ib-subtabs > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 11px;
+    opacity: 0.6;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.mnema-ib .mnema-ib-subtabs > button:hover { opacity: 0.85; }
+.mnema-ib .mnema-ib-subtabs > button.on { opacity: 1; color: var(--ib-accent); border-color: var(--ib-accent); }
+.mnema-ib .mnema-ib-subtabs em { font-size: 0.85em; font-style: normal; opacity: 0.75; }
+
+.mnema-ib .mnema-ib-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.mnema-ib .mnema-ib-cc {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 9px 6px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    text-align: center;
+    line-height: 1.25;
+}
+.mnema-ib .mnema-ib-cc.gone { opacity: 0.45; }
+.mnema-ib .mnema-ib-cc.bd-soon { border-color: rgba(192, 132, 252, 0.45); }
+.mnema-ib .mnema-ib-cc.bd-near { border-color: #c084fc; background: rgba(192, 132, 252, 0.08); }
+.mnema-ib .mnema-ib-cc.bd-today { border-color: #f5b84b; background: rgba(245, 184, 75, 0.12); }
+
+.mnema-ib .mnema-ib-ava {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 8px;
+    background: rgba(181, 162, 216, 0.18);
+    color: var(--ib-accent);
+    font-weight: 700;
+}
+.mnema-ib .mnema-ib-cc-ava { width: 42px; height: 54px; margin-bottom: 2px; font-size: 15px; }
+.mnema-ib .mnema-ib-ava-xs { width: 15px; height: 15px; border-radius: 50%; font-size: 7px; }
+
+.mnema-ib .mnema-ib-cc-name { width: 100%; overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-ib .mnema-ib-cc-name.noname { font-weight: 400; font-style: italic; opacity: 0.7; white-space: normal; }
+.mnema-ib .mnema-ib-cc-role { width: 100%; font-size: 10px; opacity: 0.6; overflow-wrap: anywhere; }
+.mnema-ib .mnema-ib-cc-bd { color: #c084fc; font-size: 10px; }
+.mnema-ib .mnema-ib-cc-bd > i { margin-right: 4px; }
+
+.mnema-ib .mnema-ib-cc-bars { display: flex; flex-direction: column; gap: 3px; width: 100%; margin-top: 3px; }
+.mnema-ib .mnema-ib-mini { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.mnema-ib .mnema-ib-mini-row { display: flex; align-items: center; gap: 4px; font-size: 10px; opacity: 0.75; }
+.mnema-ib .mnema-ib-mini-row > b { margin-left: auto; font-weight: 600; }
+.mnema-ib .mnema-ib-mini-bar { position: relative; display: block; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.mnema-ib .mnema-ib-mini-bar::after { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(255, 255, 255, 0.3); content: ''; }
+.mnema-ib .mnema-ib-mini-bar > i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: inherit; }
+.mnema-ib .mnema-ib-mini-bar.negative > i { right: 50%; left: auto; }
+
+.mnema-ib .mnema-ib-cc-status { width: 100%; font-size: 10px; text-align: left; opacity: 0.75; }
+.mnema-ib .mnema-ib-cc-status > summary { padding: 1px 0; list-style: none; text-align: center; cursor: pointer; }
+.mnema-ib .mnema-ib-cc-status > summary::-webkit-details-marker { display: none; }
+.mnema-ib .mnema-ib-cc-status > summary > i { margin-left: 4px; font-size: 0.85em; }
+.mnema-ib .mnema-ib-cc-status > p { margin: 3px 0 0; line-height: 1.25; overflow-wrap: anywhere; }
+.mnema-ib .mnema-ib-cc-status > p > b { font-weight: 600; }
+
+.mnema-ib .mnema-ib-cc-more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin-top: 8px;
+    padding: 5px 10px;
+    color: inherit;
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    font: inherit;
+    font-size: 11px;
+    opacity: 0.7;
+    cursor: pointer;
+}
+
+/* Journal is paper: light lines on it would vanish. */
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-cc,
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-subtabs > button,
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-cc-more { border-color: #d0c1a5; background: transparent; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-mini-bar { background: rgba(62, 56, 44, 0.12); }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-mini-bar::after { background: rgba(62, 56, 44, 0.3); }
+
+/* Classic lays a section out as label | values; the gallery needs the full row. */
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-people { display: block; }
+.mnema-ib[data-ib-theme] .mnema-ib-people { order: 3; }
+
+.mnema-ib .mnema-ib-cc.over { display: none; }
+
+/* Phone: at most three cards across, the rest scroll sideways within the category
+   — so "show more" is not needed there and every card is in the strip. */
+@media (max-width: 600px) {
+    .mnema-ib .mnema-ib-subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .mnema-ib .mnema-ib-subtabs::-webkit-scrollbar { display: none; }
+    .mnema-ib .mnema-ib-subtabs > button { flex: none; }
+    .mnema-ib .mnema-ib-gallery {
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-columns: none;
+        grid-auto-columns: calc((100% - 12px) / 3);
+        gap: 6px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .mnema-ib .mnema-ib-gallery::-webkit-scrollbar { display: none; }
+    .mnema-ib .mnema-ib-cc { scroll-snap-align: start; }
+    .mnema-ib .mnema-ib-cc.over { display: flex; }
+    .mnema-ib .mnema-ib-cc-more { display: none; }
+    .mnema-ib .mnema-ib-cc-ava { width: 36px; height: 46px; }
+}
+
+/* ── Nearest plan and nearest holiday ─────────────────────────────────────
+   The plan is one row: date tile on the left, pinned to the top in every theme
+   (glass used to centre it against a tall text column). The holiday is its own
+   card across the whole section below, with a tile of its own colour. */
+.mnema-ib .mnema-ib-plan-row { align-items: flex-start; }
+.mnema-ib .mnema-ib-plan-row > .mnema-ib-date-tile { align-self: flex-start; }
+.mnema-ib .mnema-ib-plan-row > div:last-child { flex: 1; min-width: 0; }
+
+.mnema-ib .mnema-ib-holiday {
+    --holiday: #f5b84b;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(245, 184, 75, 0.28);
+    border-radius: 12px;
+    background: linear-gradient(120deg, rgba(245, 184, 75, 0.13), rgba(245, 184, 75, 0.03) 70%);
+}
+.mnema-ib .mnema-ib-holiday.birthday {
+    --holiday: #c084fc;
+    border-color: rgba(192, 132, 252, 0.3);
+    background: linear-gradient(120deg, rgba(192, 132, 252, 0.14), rgba(192, 132, 252, 0.03) 70%);
+}
+.mnema-ib .mnema-ib-holiday.now { border-color: var(--holiday); box-shadow: 0 0 12px rgba(245, 184, 75, 0.18); }
+.mnema-ib .mnema-ib-holiday.birthday.now { box-shadow: 0 0 12px rgba(192, 132, 252, 0.22); }
+
+.mnema-ib .mnema-ib-holiday-tile {
+    display: flex;
+    flex: 0 0 44px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.18);
+    color: var(--holiday);
+}
+.mnema-ib .mnema-ib-holiday-tile b { font-size: 20px; font-weight: 500; line-height: 1.1; }
+.mnema-ib .mnema-ib-holiday-tile small { font-size: 10px; opacity: 0.85; }
+.mnema-ib .mnema-ib-holiday-tile .mnema-ib-ico { width: 20px; height: 20px; margin: 0; }
+
+.mnema-ib .mnema-ib-holiday-text { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.mnema-ib .mnema-ib-holiday-cap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--holiday);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.mnema-ib .mnema-ib-holiday-cap .mnema-ib-ico { width: 12px; height: 12px; margin: 0; }
+.mnema-ib .mnema-ib-holiday-cap em {
+    margin-left: auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.2);
+    font-style: normal;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    white-space: nowrap;
+}
+.mnema-ib .mnema-ib-holiday-text strong { display: block; font-size: 14px; font-weight: 500; line-height: 1.3; }
+.mnema-ib .mnema-ib-holiday-text p { margin: 0; font-size: 11.5px; line-height: 1.45; opacity: 0.7; }
+
+/* Journal is paper: dark ink instead of glows. */
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-holiday { --holiday: #9a6a2c; border-color: #d0c1a5; background: rgba(154, 106, 44, 0.06); box-shadow: none; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-holiday.birthday { --holiday: #7b4f9e; background: rgba(123, 79, 158, 0.06); }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-holiday-tile,
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-holiday-cap em { background: rgba(62, 56, 44, 0.06); }
+
+/* Classic lays a section out as label | values; the plan and the holiday take the full row. */
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-plan-section > .mnema-ib-plan-row,
+.mnema-ib[data-ib-theme="classic"] .mnema-ib-plan-section > .mnema-ib-holiday { grid-column: 1 / -1; }
+/* ── Occasions: offers, preparations, the day itself, the recap ─────────────
+   Dates are pink when romantic and green when friendly; everything else keeps
+   the holiday card's own colour through --holiday. */
+.mnema-ib .mnema-ib-holiday.date { --holiday: #f08aa8; border-color: rgba(240, 138, 168, 0.3); background: linear-gradient(120deg, rgba(240, 138, 168, 0.14), rgba(240, 138, 168, 0.03) 70%); }
+.mnema-ib .mnema-ib-holiday.date.friendly { --holiday: #7dd3a8; border-color: rgba(125, 211, 168, 0.3); background: linear-gradient(120deg, rgba(125, 211, 168, 0.13), rgba(125, 211, 168, 0.03) 70%); }
+
+.mnema-ib .mnema-ib-occ { display: grid; gap: 8px; margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.mnema-ib .mnema-ib-occ-list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; }
+.mnema-ib .mnema-ib-occ-list li { display: flex; align-items: baseline; gap: 7px; opacity: 0.85; }
+.mnema-ib .mnema-ib-occ-list li > i { flex: none; width: 12px; font-size: 9px; color: var(--holiday); opacity: 0.7; }
+.mnema-ib .mnema-ib-occ-list li.done { opacity: 0.55; text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.3); }
+.mnema-ib .mnema-ib-occ-list li.done > i { opacity: 1; }
+
+.mnema-ib .mnema-ib-occ-day { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mnema-ib .mnema-ib-occ-day li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 4px 8px; border-left: 2px solid rgba(255, 255, 255, 0.12); border-radius: 4px; font-size: 11.5px; }
+.mnema-ib .mnema-ib-occ-day li b { font-weight: 600; opacity: 0.6; }
+.mnema-ib .mnema-ib-occ-day li.now { border-left-color: var(--holiday); background: rgba(255, 255, 255, 0.04); }
+.mnema-ib .mnema-ib-occ-day li.now b { color: var(--holiday); opacity: 1; }
+.mnema-ib .mnema-ib-occ-day li.done { opacity: 0.5; }
+
+.mnema-ib .mnema-ib-occ-progress { display: grid; gap: 4px; font-size: 11px; }
+.mnema-ib .mnema-ib-occ-progress > span:first-child { opacity: 0.7; }
+.mnema-ib .mnema-ib-occ-track { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.mnema-ib .mnema-ib-occ-track i { display: block; height: 100%; border-radius: inherit; background: var(--holiday); }
+.mnema-ib .mnema-ib-occ-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mnema-ib .mnema-ib-occ-chips em { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-style: normal; }
+.mnema-ib .mnema-ib-occ-chips em.moment { background: rgba(125, 211, 168, 0.14); color: #9fe0bf; }
+.mnema-ib .mnema-ib-occ-chips em.misstep { background: rgba(240, 138, 138, 0.14); color: #f4a5a5; }
+
+.mnema-ib .mnema-ib-occ-thought { margin: 0; font-size: 12px; font-style: italic; line-height: 1.45; }
+.mnema-ib .mnema-ib-occ-thought span { display: block; margin-bottom: 1px; font-size: 10px; font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.55; }
+.mnema-ib .mnema-ib-occ-gift { display: flex; align-items: baseline; gap: 7px; margin: 0; font-size: 11.5px; }
+.mnema-ib .mnema-ib-occ-gift i { color: var(--holiday); }
+.mnema-ib .mnema-ib-occ-gift.given { opacity: 0.65; }
+.mnema-ib .mnema-ib-occ-recap { margin: 0; font-size: 12px; line-height: 1.5; }
+.mnema-ib .mnema-ib-occ-recap span { display: block; margin-bottom: 2px; color: var(--holiday); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* Offer cards: the decision is the user's, so they sit at the top of the scene. */
+.mnema-ib .mnema-ib-offers { display: grid; gap: 8px; }
+.mnema-ib .mnema-ib-offer {
+    --offer: #f08aa8;
+    display: grid;
+    gap: 4px;
+    padding: 11px 12px;
+    border: 1px solid rgba(240, 138, 168, 0.35);
+    border-radius: 12px;
+    background: linear-gradient(120deg, rgba(240, 138, 168, 0.15), rgba(240, 138, 168, 0.03) 75%);
+}
+.mnema-ib .mnema-ib-offer.friendly { --offer: #7dd3a8; border-color: rgba(125, 211, 168, 0.35); background: linear-gradient(120deg, rgba(125, 211, 168, 0.14), rgba(125, 211, 168, 0.03) 75%); }
+.mnema-ib .mnema-ib-offer.invite { --offer: #c084fc; border-color: rgba(192, 132, 252, 0.35); background: linear-gradient(120deg, rgba(192, 132, 252, 0.15), rgba(192, 132, 252, 0.03) 75%); }
+.mnema-ib .mnema-ib-offer-head { display: flex; align-items: center; gap: 7px; color: var(--offer); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.mnema-ib .mnema-ib-offer strong { font-size: 14px; font-weight: 500; }
+.mnema-ib .mnema-ib-offer small { font-size: 11px; opacity: 0.65; }
+.mnema-ib .mnema-ib-offer p { margin: 2px 0 0; font-size: 12px; line-height: 1.45; opacity: 0.8; }
+.mnema-ib .mnema-ib-offer-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.mnema-ib .mnema-ib-offer-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.mnema-ib .mnema-ib-offer-actions .mnema-ib-offer-yes { color: var(--offer); border-color: var(--offer); background: rgba(0, 0, 0, 0.15); }
+.mnema-ib .mnema-ib-offer-actions .mnema-ib-offer-no { opacity: 0.7; }
+
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-offer,
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-holiday.date { background: rgba(62, 56, 44, 0.04); border-color: #d0c1a5; }
+.mnema-ib[data-ib-theme="journal"] .mnema-ib-occ { border-top-color: #d0c1a5; }
+
+/* Dates in the Relationship tab */
+.mnema-dates-block { margin-top: 18px; }
+.mnema-date-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 8px 10px;
+    background: var(--mnema-glass);
+    border: 1px solid var(--mnema-border-soft);
+    border-radius: 11px;
+}
+.mnema-date-item .mnema-calendar-item-icon { color: #f08aa8; background: rgba(240, 138, 168, 0.11); border-color: rgba(240, 138, 168, 0.22); }
+.mnema-date-item.friendly .mnema-calendar-item-icon { color: #7dd3a8; background: rgba(125, 211, 168, 0.11); border-color: rgba(125, 211, 168, 0.22); }
+.mnema-date-item > div { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.mnema-date-item strong { overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.mnema-date-item small { color: var(--mnema-muted); font-size: 9px; line-height: 1.4; }
+.mnema-date-when { display: grid; flex: 0 0 auto; justify-items: end; gap: 3px; }
+.mnema-date-when time { color: var(--mnema-muted); font-size: 9px; }
+.mnema-date-when em { padding: 2px 6px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); font-size: 8px; font-style: normal; font-weight: 700; text-transform: uppercase; }
+.mnema-date-actions { display: flex; flex: 0 0 auto; gap: 4px; }
+.mnema-date-actions .menu_button { margin: 0; padding: 3px 9px; font-size: 11px; }
