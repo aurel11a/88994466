@@ -281,6 +281,10 @@ function ladderTrail(ladder, current) {
 // Чужие тайны — спойлер: пока не нажали «показать», видно только счётчик и
 // полосу прогресса раскрытия. peek — множество категорий, которые раскрыты
 // прямо сейчас: у персонажа и у мира спойлер свой.
+// Кто знает и от кого скрыто — одной строкой под сутью секрета.
+const secretCircle = secret => [secret.knownBy ? t('Знают: {who}', { who: secret.knownBy }) : '', secret.hiddenFrom ? t('Скрыт от: {who}', { who: secret.hiddenFrom }) : '']
+    .filter(Boolean).map(part => `<p class="mnema-ib-secret-from">${escapeHtml(part)}</p>`).join('');
+
 function secretsSection(state, peek) {
     const own = owner => [
         ...state.secrets.revealed.filter(item => (item.owner || 'char') === owner).map(item => ({ ...item, revealed: true })),
@@ -289,7 +293,10 @@ function secretsSection(state, peek) {
     const context = getContext();
     const mine = own('user');
     const theirs = own('char');
-    const line = secret => `<li class="mnema-ib-secret">${icon(secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secret.hiddenFrom ? `<p class="mnema-ib-secret-from">${escapeHtml(t('Скрыт от: {who}', { who: secret.hiddenFrom }))}</p>` : ''}</div></li>`;
+    // Общеизвестные — отдельным блоком под колонками: в счётчики раскрытия
+    // они не входят и спойлером уже не являются.
+    const publicSecrets = state.secrets.public || [];
+    const line = secret => `<li class="mnema-ib-secret">${icon(secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`;
     const column = (secrets, name, glyph, owner) => {
         const hidden = owner !== 'user';
         const open = peek.has(owner);
@@ -298,7 +305,7 @@ function secretsSection(state, peek) {
         const percent = secrets.length ? Math.round(revealed / secrets.length * 100) : 0;
         const visible = secrets.filter(secret => !hidden || secret.revealed || open);
         return `<section class="mnema-ib-secret-column"><h6><span>${icon(glyph)} ${escapeHtml(name)}</span><span class="mnema-ib-secret-tools"><button type="button" class="mnema-ib-action mnema-ib-icon" data-mnema-focus="secrets" data-focus-owner="${owner}" title="Придумать секреты" aria-label="Придумать секреты: ${escapeHtml(name)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button><button type="button" class="mnema-ib-action mnema-ib-icon" data-mnema-ib="add-secret" title="Добавить секрет" aria-label="Добавить секрет: ${escapeHtml(name)}" aria-expanded="false"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></span></h6>
-            <form class="mnema-ib-secret-form" data-owner="${owner}" hidden><input name="title" type="text" maxlength="60" required aria-label="Название секрета" placeholder="Название секрета…"><textarea name="summary" rows="3" maxlength="180" aria-label="Суть секрета" placeholder="Что именно скрыто и кто знает…"></textarea><input name="hiddenFrom" type="text" maxlength="120" aria-label="От кого скрыт" placeholder="От кого скрыт…"><div><button type="submit" class="mnema-ib-action">Добавить</button><button type="button" class="mnema-ib-action" data-mnema-ib="cancel-secret">Отмена</button></div></form>
+            <form class="mnema-ib-secret-form" data-owner="${owner}" hidden><input name="title" type="text" maxlength="60" required aria-label="Название секрета" placeholder="Название секрета…"><textarea name="summary" rows="3" maxlength="180" aria-label="Суть секрета" placeholder="Что именно скрыто…"></textarea><input name="knownBy" type="text" maxlength="120" aria-label="Кто знает" placeholder="Кто знает…"><input name="hiddenFrom" type="text" maxlength="120" aria-label="От кого скрыт" placeholder="От кого скрыт…"><div><button type="submit" class="mnema-ib-action">Добавить</button><button type="button" class="mnema-ib-action" data-mnema-ib="cancel-secret">Отмена</button></div></form>
             ${secrets.length ? meter(t('Раскрыто {n} из {m}', { n: revealed, m: secrets.length }), percent) : '<p class="mnema-ib-note">Секретов пока нет</p>'}
             ${visible.length ? `<ul class="mnema-ib-list">${visible.map(line).join('')}</ul>` : ''}
             ${hidden && veiled ? `<button type="button" class="mnema-ib-action" data-mnema-ib="${open ? 'unpeek' : 'peek'}" data-peek-owner="${owner}">${icon(open ? 'eyeSlash' : 'eye')} ${open ? 'Скрыть нераскрытые' : t('Показать нераскрытые ({n})', { n: veiled })}</button>` : ''}
@@ -308,6 +315,7 @@ function secretsSection(state, peek) {
     return `<section class="mnema-ib-section mnema-ib-secrets-section"><details class="mnema-ib-secrets" data-mnema-details="secrets">
         <summary><span class="mnema-ib-secret-heading">${icon('key')}<span>Секреты<small>Что известно друг о друге</small></span></span>${icon('chevronDown', 'mnema-ib-chevron')}</summary>
         <div class="mnema-ib-secret-columns">${column(mine, context?.name1 || 'Вы', 'user', 'user')}${column(theirs, context?.name2 || 'Персонаж', 'mask', 'char')}${column(own('world'), 'Секреты мира', 'globe', 'world')}</div>
+        ${publicSecrets.length ? `<section class="mnema-ib-secret-column mnema-ib-secret-public"><h6><span>${icon('lockOpen')} ${escapeHtml(t('Больше не тайна ({n})', { n: publicSecrets.length }))}</span></h6><ul class="mnema-ib-list">${publicSecrets.map(secret => `<li class="mnema-ib-secret">${icon('lockOpen')}<div><b>${escapeHtml(secret.title)}</b><small>Раскрыт полностью</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`).join('')}</ul></section>` : ''}
     </details></section>`;
 }
 

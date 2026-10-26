@@ -48,8 +48,6 @@ import { requestCensus, requestDatePlan, requestHolidays, requestOccasion } from
 import { agentDue, applyOccasionResult, consumeVoice, createDateOffer, dateRollDue, dateTone, decideOffer, expireOccasions, maybeInvite, pendingRecap, trackedOccasion } from './modules/occasions.js';
 import { setWorldHolidays } from './modules/holidays.js';
 import { applyCensus, banMember, censusDue } from './modules/people.js';
-// ВРЕМЕННО: предпросмотр заполненного интерфейса, удалить вместе с demo.js.
-import { fillDemoState } from './modules/demo.js';
 
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
@@ -1434,17 +1432,6 @@ function bindEvents() {
     $(document).on('click', '#mnema_manual_full', () => void analyzeWholeChat());
     $(document).on('click', '#mnema_manual_stop', () => { manualRunCancelled = true; setManualProgress('Останавливаю после текущего запроса…', 1); });
     $(document).on('click', '#mnema_analyze_now', () => analyzeOrRecheck());
-    // ВРЕМЕННО: заполнить все разделы примерами. Ничего не сохраняет — данные
-    // исчезнут при перезагрузке чата. Удалить вместе с modules/demo.js.
-    $(document).on('click', '#mnema_demo_fill', () => {
-        const state = getState();
-        if (!state) return notify('Откройте чат', 'error');
-        fillDemoState(state);
-        gallery.reset();
-        updateArcInjection();
-        renderOverview();
-        notify('Демо-данные подставлены. Не сохраняются: перезагрузите чат, чтобы вернуть реальные.', 'info');
-    });
     $(document).on('click', '.mnema-calendar-nav', function () {
         const state = getState({ create: false });
         if (!state) return;
@@ -1610,11 +1597,12 @@ function bindEvents() {
         const title = this.elements.title.value.trim().slice(0, 60);
         const summary = this.elements.summary.value.trim().slice(0, 180);
         const hiddenFrom = this.elements.hiddenFrom.value.trim().slice(0, 120);
+        const knownBy = this.elements.knownBy.value.trim().slice(0, 120);
         if (!state || !settings.trackSecrets || !title) return;
         const owner = SECRET_OWNERS.includes(this.dataset.owner) ? this.dataset.owner : 'char';
         if (!secretSlots(state, settings, owner)) return notify('Достигнут лимит секретов в этой категории', 'info');
-        if ([...state.secrets.revealed, ...state.secrets.unrevealed].some(secret => sameSecret(secret, { title, summary }))) return notify('Секрет с таким названием уже есть', 'info');
-        const secret = { title, summary, owner, hiddenFrom };
+        if ([...state.secrets.revealed, ...state.secrets.unrevealed, ...state.secrets.public].some(secret => sameSecret(secret, { title, summary }))) return notify('Секрет с таким названием уже есть', 'info');
+        const secret = { title, summary, owner, knownBy, hiddenFrom };
         this.dataset.saving = 'true';
         state.secrets.unrevealed.push(secret);
         try {
@@ -1644,7 +1632,7 @@ function bindEvents() {
                     processedThrough: state.processedThrough,
                     pending: { messages: state.pending.messageIndices.length, notes: state.pending.eventNotes.length, closeRequested: state.pending.closeRequested },
                     arcs: state.arcs.length,
-                    secrets: state.secrets.unrevealed.length + state.secrets.revealed.length,
+                    secrets: state.secrets.unrevealed.length + state.secrets.revealed.length + state.secrets.public.length,
                 } : 'none',
             },
         });

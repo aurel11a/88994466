@@ -35,7 +35,11 @@ export function memoryState(state, settings) {
         birthdays: state.calendar.birthdays.map(item => pick(item, ['person', 'monthDay', 'note'])),
         plans: state.calendar.plans.map(item => pick(item, ['title', 'date', 'time', 'details', 'kind'])),
     };
-    if (settings.trackSecrets) result.secrets = Object.fromEntries(['revealed', 'unrevealed'].map(key => [key, state.secrets[key].map(item => pick(item, ['title', 'summary', 'owner', 'hiddenFrom']))]));
+    if (settings.trackSecrets) {
+        result.secrets = Object.fromEntries(['revealed', 'unrevealed'].map(key => [key, state.secrets[key].map(item => pick(item, ['title', 'summary', 'owner', 'knownBy', 'hiddenFrom']))]));
+        // Общеизвестное — уже не тайна: для сверки дублей хватает названия и сути.
+        result.secrets.public = (state.secrets.public || []).map(item => pick(item, ['title', 'summary', 'owner']));
+    }
     if (settings.collectGallery) result.gallery = Object.fromEntries(['memories', 'items'].filter(key => galleryEnabled(settings, key === 'items' ? 'item' : 'memory')).map(key => [key, state.gallery[key].map(item => pick(item, ['title', 'summary']))]));
     return result;
 }
@@ -208,8 +212,8 @@ export function buildAnalysisPrompt({ state, settings, characterName, userName, 
         instructions.push(...relationshipRules());
     }
     if (sections && settings.trackSecrets) {
-        schema.secrets_update = { reveal: ['Existing title'], new_unrevealed: [{ title: 'Stable title', summary: 'Fact and who knows it', owner: 'char', hidden_from: 'Who must not learn it' }], new_revealed: [{ title: 'Stable title', summary: 'Fact and who learned it', owner: 'user', hidden_from: 'Who still does not know it' }] };
-        instructions.push(secretRules(state, settings) + ' During analysis, explicitly inspect BOTH participant cards (description, personality, scenario and persona description) AND narration for established concealed facts. A hidden identity, concealed past, private obligation or other explicit secret in a card is already a valid background fact even if nobody has mentioned it in dialogue. Record it as unrevealed unless the story establishes disclosure; reading it in a card does not mean the other character knows it. Do not treat ordinary traits or possible future plot hooks as secrets. Only record explicitly established concealed facts. Do not infer secrecy from a dramatic scene or invent hidden motives. Leave secrets_update absent when nothing qualifies, even if the section is empty. new_revealed is only for an established secret actually disclosed to both protagonists, never ordinary shared events. Use reveal with the exact existing title only when the secret actually becomes known to both; hints and suspicion are not disclosure. Disclosure between the two protagonists does not make a secret public: keep hidden_from naming everyone else who still does not know. When the circle of people who know changes — someone else finds out, or it becomes common knowledge — repeat the existing title in new_unrevealed or new_revealed with the updated hidden_from.');
+        schema.secrets_update = { reveal: ['Existing title'], new_unrevealed: [{ title: 'Stable title', summary: 'The concealed fact', owner: 'char', known_by: 'Who knows it', hidden_from: 'Who must not learn it' }], new_revealed: [{ title: 'Stable title', summary: 'The concealed fact', owner: 'user', known_by: 'Who knows it now', hidden_from: 'Who still does not know it' }], make_public: ['Existing title'] };
+        instructions.push(secretRules(state, settings) + ' During analysis, explicitly inspect BOTH participant cards (description, personality, scenario and persona description) AND narration for established concealed facts. A hidden identity, concealed past, private obligation or other explicit secret in a card is already a valid background fact even if nobody has mentioned it in dialogue. Record it as unrevealed unless the story establishes disclosure; reading it in a card does not mean the other character knows it. Do not treat ordinary traits or possible future plot hooks as secrets. Only record explicitly established concealed facts. Do not infer secrecy from a dramatic scene or invent hidden motives. Leave secrets_update absent when nothing qualifies, even if the section is empty. new_revealed is only for an established secret actually disclosed to both protagonists, never ordinary shared events. Use reveal with the exact existing title only when the secret actually becomes known to both; hints and suspicion are not disclosure. Disclosure between the two protagonists does not make a secret public: keep hidden_from naming everyone else who still does not know. When the circle of people who know changes — someone else finds out — repeat the existing title in new_unrevealed or new_revealed with the updated known_by and hidden_from. Use make_public with the exact existing title only when the story shows the secret is hidden from nobody anymore — announced, exposed or common knowledge; being known to both protagonists alone is not enough. Secrets in the public list are closed: never re-add, reveal or reopen them.');
     }
     if (sections && (galleryEnabled(settings, 'memory', true) || galleryEnabled(settings, 'item', true))) {
         const entry = { title: 'Title', summary: 'Brief factual evidence and why it matters' };
@@ -293,9 +297,9 @@ export function buildFocusPrompt({ kind, owner = 'char', state, settings = {}, p
                 ? '\n\nHolidays already kept in the separate holiday calendar (never propose these or other public holidays as events):\n'
                     + JSON.stringify(state.calendar.holidays.map(holiday => ({ title: holiday.title, date: holiday.date })))
                 : '')
-        : `Secrets already recorded across ALL categories (do not repeat or rephrase these):\n`
-            + JSON.stringify([...(state?.secrets?.unrevealed || []), ...(state?.secrets?.revealed || [])]
-                .map(secret => ({ title: secret.title, summary: secret.summary, owner: secret.owner, hidden_from: secret.hiddenFrom || undefined })));
+        : `Secrets already recorded across ALL categories, including ones that are public now (do not repeat or rephrase these):\n`
+            + JSON.stringify([...(state?.secrets?.unrevealed || []), ...(state?.secrets?.revealed || []), ...(state?.secrets?.public || [])]
+                .map(secret => ({ title: secret.title, summary: secret.summary, owner: secret.owner, known_by: secret.knownBy || undefined, hidden_from: secret.hiddenFrom || undefined })));
 
     const system = events
         ? `You are Mnema, the continuity keeper of a roleplay story between ${char} and ${user}. The user asked you to fill the story calendar with what this world does on its own. Propose events that would happen whether or not ${char} and ${user} take part: a local fair or festival of this place, a season turning, a harvest, a market or fair, an election, a trial, a tax or rent day, a religious rite, a school term or exam, a contract deadline, a shipment, a tournament, a funeral or memorial, a building opening or closing, a strike, a migration, a storm season, a scheduled inspection — whatever the established setting genuinely implies. Read the setting closely and derive events from its own machinery: its economy, climate, institutions, faith, laws, technology and the work the supporting cast does. A world event is scenery and pressure, never a plot beat: it may pass unnoticed, it does not resolve any conflict, and it never dictates what a protagonist will do, feel, say or decide. Do not invent a catastrophe aimed at the protagonists, do not contradict established facts, and do not duplicate an existing entry. Prefer events of real consequence to the setting over decorative ones. Return 4-6 entries spread across the coming weeks, not clustered on one date.`
@@ -305,7 +309,7 @@ export function buildFocusPrompt({ kind, owner = 'char', state, settings = {}, p
 
     const schema = plans
         ? '{"plans":[{"title":"Short stable title","date":"YYYY-MM-DD","time":"HH:MM","details":"What it is and why both could end up there"}]}'
-        : '{"secrets":[{"title":"Short stable title","summary":"The hidden fact itself and who else knows it","hidden_from":"Who it is kept from"}]}';
+        : '{"secrets":[{"title":"Short stable title","summary":"The hidden fact itself","known_by":"Who knows it","hidden_from":"Who it is kept from"}]}';
 
     const rules = events
         ? 'date is YYYY-MM-DD within two months after the current story date; omit it entirely when the current story date is unknown. Spread the dates out — a world does not schedule everything for one week. time is 24-hour story time; omit it unless the event genuinely has a set hour. title is short and stable enough to be reused later; details is one or two sentences saying what happens and what it changes for ordinary people in this place.'
@@ -744,11 +748,14 @@ export function buildMemoryInjection(state, settings, names = {}) {
     const ownBirthday = allHolidays.find(entry => entry.holiday.whose);
     const otherBirthday = allHolidays.some(entry => entry.holiday.birthday && !entry.holiday.whose);
     if (memory.secrets) {
-        const line = secret => `${secret.title}${secret.summary ? ` — ${secret.summary}` : ''}${secret.hiddenFrom ? ` (still hidden from: ${secret.hiddenFrom})` : ''}`;
+        const line = secret => `${secret.title}${secret.summary ? ` — ${secret.summary}` : ''}${secret.knownBy ? ` (known by: ${secret.knownBy})` : ''}${secret.hiddenFrom ? ` (still hidden from: ${secret.hiddenFrom})` : ''}`;
         // Раскрытое — такая же часть сцены: без этой строки модель отыгрывает
         // тайной то, о чём персонажи уже поговорили.
         const revealed = relevantSecrets(memory.secrets.revealed, world, nextPlan);
         if (revealed.length) values.push(`Already known to both: ${revealed.map(line).join('; ')}`);
+        // Общеизвестное — одними названиями: чтобы модель не отыгрывала его тайной.
+        const open = relevantSecrets(memory.secrets.public || [], world, nextPlan);
+        if (open.length) values.push(`No longer secret, common knowledge: ${open.map(secret => secret.title).join('; ')}`);
         for (const secret of relevantSecrets(memory.secrets.unrevealed, world, nextPlan)) {
             values.push(`${secret.owner === 'world' ? 'Hidden world truth (not automatically known to either protagonist)' : `Hidden by ${secret.owner === 'user' ? USER : CHAR}`}: ${line(secret)}`);
         }

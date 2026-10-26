@@ -20,7 +20,7 @@ export function createState(chat) {
         processedThrough: -1,
         pending: { messageIndices: [], eventNotes: [], closeRequested: false },
         arcs: [],
-        secrets: { revealed: [], unrevealed: [] },
+        secrets: { revealed: [], unrevealed: [], public: [] },
         calendar: { currentDate: null, sourceMessageIndex: null, viewOffsetWeeks: 0, birthdays: [], plans: [], era: '', holidays: [], holidayBans: [], holidaysCheckedFor: null },
         health: { satiety: null, energy: null, mood: null, injuries: [] },
         relationship: { ladder: [], phase: '', nextStep: '', stage: STAGE_UNSET, behavior: '', progress: 0, trust: 0, passion: 0, devotion: 0, attachment: 0, trends: {}, updatedAt: null },
@@ -45,6 +45,7 @@ export function normalizeState(state, chat) {
     state.secrets ??= {};
     state.secrets.revealed = (Array.isArray(state.secrets.revealed) ? state.secrets.revealed : []).map(normalizeSecretEntry).filter(Boolean);
     state.secrets.unrevealed = (Array.isArray(state.secrets.unrevealed) ? state.secrets.unrevealed : []).map(normalizeSecretEntry).filter(Boolean);
+    state.secrets.public = (Array.isArray(state.secrets.public) ? state.secrets.public : []).map(normalizeSecretEntry).filter(Boolean);
     state.calendar ??= {};
     state.calendar.currentDate = /^\d{4}-\d{2}-\d{2}$/.test(state.calendar.currentDate || '') ? state.calendar.currentDate : null;
     state.calendar.sourceMessageIndex = Number.isInteger(state.calendar.sourceMessageIndex) ? state.calendar.sourceMessageIndex : null;
@@ -162,6 +163,8 @@ function applySnapshot(state, snapshot, chat) {
     state.relationship = structuredClone(snapshot.relationship);
     state.calendar = { ...state.calendar, ...structuredClone(snapshot.calendar) };
     state.secrets = structuredClone(snapshot.secrets);
+    // Снимки до отдельного списка общеизвестных его не знали.
+    state.secrets.public ??= [];
     state.gallery = { memories: restore(snapshot.gallery?.memories), items: restore(snapshot.gallery?.items) };
     // Старые снимки людей не знали — тогда список остаётся как есть.
     if (Array.isArray(snapshot.cast)) {
@@ -457,28 +460,41 @@ function normalizeSecretEntry(entry) {
         // героями его не снимает: без этого поля раскрытый секрет читался как
         // общеизвестный.
         hiddenFrom: String(source.hiddenFrom ?? source.hidden_from ?? '').trim().slice(0, 120),
+        // Кто знает — отдельно от сути: раньше это дописывалось в summary, и
+        // модель путала сам факт с кругом посвящённых.
+        knownBy: String(source.knownBy ?? source.known_by ?? '').trim().slice(0, 120),
     };
 }
 
 export function applySecretsUpdate(state, update, settings) {
     if (!settings.trackSecrets || !update || typeof update !== 'object') return;
     const findByTitle = (list, title) => list.findIndex(item => secretKey(item.title) === secretKey(title));
+    const text = (raw, camel, snake) => String(raw?.[camel] ?? raw?.[snake] ?? '').trim().slice(0, 120);
+    // Уточнение уже записанного: пустое поле значит «без изменений».
+    const refine = (target, secret) => {
+        if (secret.summary) target.summary = secret.summary;
+        if (secret.hiddenFrom) target.hiddenFrom = secret.hiddenFrom;
+        if (secret.knownBy) target.knownBy = secret.knownBy;
+    };
+    const open = state.secrets.public;
     for (const raw of Array.isArray(update.reveal) ? update.reveal : []) {
         const title = String(typeof raw === 'string' ? raw : raw?.title || '').trim();
         if (!title) continue;
-        const hiddenFrom = String(raw?.hiddenFrom ?? raw?.hidden_from ?? '').trim().slice(0, 120);
         const index = findByTitle(state.secrets.unrevealed, title);
         if (index < 0) continue;
         const [secret] = state.secrets.unrevealed.splice(index, 1);
+        const hiddenFrom = text(raw, 'hiddenFrom', 'hidden_from');
+        const knownBy = text(raw, 'knownBy', 'known_by');
         if (hiddenFrom) secret.hiddenFrom = hiddenFrom;
+        if (knownBy) secret.knownBy = knownBy;
         if (findByTitle(state.secrets.revealed, secret.title) < 0) state.secrets.revealed.push(secret);
     }
     for (const raw of Array.isArray(update.new_unrevealed) ? update.new_unrevealed : []) {
         const secret = normalizeSecretEntry(raw);
         if (secret) { secret.summary = secret.summary.slice(0, 180); }
         if (!secret) continue;
-        const existing = [...state.secrets.unrevealed, ...state.secrets.revealed].find(item => sameSecret(item, secret));
-        if (existing) { if (secret.summary) existing.summary = secret.summary; if (secret.hiddenFrom) existing.hiddenFrom = secret.hiddenFrom; /* Keep the existing owner and disclosure state. */ }
+        const existing = [...state.secrets.unrevealed, ...state.secrets.revealed, ...open].find(item => sameSecret(item, secret));
+        if (existing) refine(existing, secret); /* Keep the existing owner and disclosure state. */
         else if (secretSlots(state, settings, secret.owner)) state.secrets.unrevealed.push({ ...secret, title: secret.title.slice(0, 60) });
     }
     for (const raw of Array.isArray(update.new_revealed) ? update.new_revealed : []) {
@@ -487,9 +503,22 @@ export function applySecretsUpdate(state, update, settings) {
         if (!secret) continue;
         const hiddenIndex = state.secrets.unrevealed.findIndex(item => sameSecret(item, secret));
         const previous = hiddenIndex >= 0 ? state.secrets.unrevealed.splice(hiddenIndex, 1)[0] : null;
-        const existing = state.secrets.revealed.find(item => sameSecret(item, secret));
-        if (existing) { if (secret.summary) existing.summary = secret.summary; if (secret.hiddenFrom) existing.hiddenFrom = secret.hiddenFrom; /* Keep the existing owner and disclosure state. */ }
-        else if (previous || secretSlots(state, settings, secret.owner)) state.secrets.revealed.push({ ...secret, title: previous?.title || secret.title.slice(0, 60), summary: secret.summary || previous?.summary || '', hiddenFrom: secret.hiddenFrom || previous?.hiddenFrom || '', owner: previous?.owner || secret.owner });
+        const existing = [...state.secrets.revealed, ...open].find(item => sameSecret(item, secret));
+        if (existing) refine(existing, secret); /* Keep the existing owner and disclosure state. */
+        else if (previous || secretSlots(state, settings, secret.owner)) state.secrets.revealed.push({ ...secret, title: previous?.title || secret.title.slice(0, 60), summary: secret.summary || previous?.summary || '', hiddenFrom: secret.hiddenFrom || previous?.hiddenFrom || '', knownBy: secret.knownBy || previous?.knownBy || '', owner: previous?.owner || secret.owner });
+    }
+    // Тайна, которая больше ни от кого не скрыта, уходит в отдельный список:
+    // она остаётся фактом истории, но перестаёт занимать место в лимите.
+    for (const raw of Array.isArray(update.make_public) ? update.make_public : []) {
+        const title = String(typeof raw === 'string' ? raw : raw?.title || '').trim();
+        if (!title) continue;
+        const list = [state.secrets.unrevealed, state.secrets.revealed].find(items => findByTitle(items, title) >= 0);
+        if (!list) continue;
+        const [secret] = list.splice(findByTitle(list, title), 1);
+        const knownBy = text(raw, 'knownBy', 'known_by');
+        secret.hiddenFrom = '';
+        if (knownBy) secret.knownBy = knownBy;
+        if (findByTitle(open, secret.title) < 0) open.push(secret);
     }
 }
 

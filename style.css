@@ -886,6 +886,13 @@ body.mnema-popup-open { overflow: hidden; }
     opacity: 0.8;
 }
 
+.mnema-secret-item p.mnema-secret-from + p.mnema-secret-from { margin-top: 1px; }
+
+.mnema-secret-group[hidden] { display: none !important; }
+
+/* У общеизвестных нет кнопок: генерировать и править их — через свои категории. */
+#mnema_public_secrets_group .mnema-secret-group-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+
 .mnema-calendar-toolbar {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr) 32px;
@@ -1920,6 +1927,9 @@ html body #chat .mnema-arc-fold {
 .mnema-ib-secret small { display: block; opacity: 0.45; font-size: 0.75em; }
 .mnema-ib-secret p { margin: 6px 0 0; opacity: 0.7; font-size: 0.9em; }
 .mnema-ib-secret p.mnema-ib-secret-from { margin-top: 4px; opacity: 0.55; font-size: 0.8em; font-style: italic; }
+.mnema-ib-secret p.mnema-ib-secret-from + p.mnema-ib-secret-from { margin-top: 1px; }
+.mnema-ib-secrets .mnema-ib-secret-public { margin: 0 12px 12px; }
+.mnema-ib[data-ib-theme] .mnema-ib-secrets .mnema-ib-secret-public { margin: 0 9px 9px; }
 .mnema-ib-secrets .mnema-ib-action { font-size: 0.8em; border-style: dashed; }
 @media (max-width: 420px) {
     .mnema-ib-head { padding: 10px; gap: 8px; }

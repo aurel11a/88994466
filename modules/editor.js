@@ -6,6 +6,9 @@ import { normalizeBirthday, syncCastBirthdays } from './people.js';
 import { escapeHtml, notify, resolveSurfaceColor } from './utils.js';
 
 const field = (key, label, type = 'text', options = null) => ({ key, label, type, options });
+// Статус секрета — в каком из трёх списков состояния он лежит.
+const SECRET_STATUSES = [['unrevealed', 'Не раскрыт'], ['revealed', 'Раскрыт между героями'], ['public', 'Раскрыт полностью']];
+const secretStatusLabel = status => (SECRET_STATUSES.find(([key]) => key === status) || SECRET_STATUSES[0])[1];
 const SECTIONS = {
     world: { title: 'Мир и одежда', fields: [field('location', 'Локация'), field('description', 'Описание локации', 'textarea'), field('clock', 'Время', 'time'), field('indoor', 'Обстановка', 'select', [['', 'Неизвестно'], ['true', 'Внутри'], ['false', 'Снаружи']]), field('weather', 'Погода'), field('temperature', 'Температура, °C', 'number'), field('characterOutfit', 'Одежда персонажа', 'textarea'), field('userOutfit', 'Одежда персоны', 'textarea')] },
     relationship: {
@@ -18,7 +21,7 @@ const SECTIONS = {
     health: { title: 'Здоровье', fields: [field('satiety.value', 'Сытость, 0–100', 'percent'), field('satiety.label', 'Описание сытости'), field('energy.value', 'Энергия, 0–100', 'percent'), field('energy.label', 'Описание энергии'), field('mood.label', 'Настроение'), field('mood.tone', 'Тон настроения', 'select', [['', 'Не указан'], ['positive', 'Положительный'], ['neutral', 'Нейтральный'], ['negative', 'Отрицательный']])], lists: [{ key: 'injuries', title: 'Травмы и состояния', fields: [field('name', 'Название'), field('severity', 'Тяжесть', 'select', [['minor', 'Лёгкая'], ['moderate', 'Средняя'], ['severe', 'Тяжёлая']]), field('details', 'Симптомы, ограничения, лечение', 'textarea')] }] },
     calendar: { title: 'Календарь', fields: [field('currentDate', 'Сюжетная дата', 'date')], lists: [{ key: 'plans', title: 'Планы', fields: [field('title', 'Название'), field('kind', 'Род записи', 'select', [['personal', 'Личный план героев'], ['world', 'Событие мира']]), field('date', 'Дата', 'date'), field('time', 'Время', 'time'), field('details', 'Подробности', 'textarea')] }, { key: 'birthdays', title: 'Дни рождения', fields: [field('person', 'Имя'), field('monthDay', 'Месяц-день, например 03-08'), field('note', 'Заметка', 'textarea')] }] },
     cast: { title: 'Люди', lists: [{ key: 'entries', title: 'Люди истории', fields: [field('name', 'Имя (пусто — если история его ещё не назвала)'), field('group', 'Кто это', 'select', [['kin_user', 'Родня персоны'], ['kin_char', 'Родня персонажа'], ['kin_both', 'Общая семья'], ['friend', 'Друг'], ['acquaintance', 'Знакомый'], ['other', 'Другое']]), field('toUser', 'Кем приходится персоне'), field('toChar', 'Кем приходится персонажу'), field('role', 'Кто в мире'), field('birthday', 'День рождения, ДД.ММ или ДД.ММ.ГГГГ'), field('relUser', 'Ладит с персоной, −100…100', 'number'), field('howUser', 'Как — с персоной'), field('relChar', 'Ладит с персонажем, −100…100', 'number'), field('howChar', 'Как — с персонажем'), field('gone', 'В истории', 'select', [['false', 'Есть'], ['true', 'Ушёл из истории']])] }] },
-    secrets: { title: 'Секреты', lists: [{ key: 'entries', title: 'Секреты', fields: [field('title', 'Название'), field('summary', 'Содержание и кто знает', 'textarea'), field('hiddenFrom', 'От кого скрыт'), field('owner', 'Чей секрет', 'select', [['char', 'Персонажа'], ['user', 'Персоны'], ['world', 'Мира']]), field('revealed', 'Статус', 'select', [['false', 'Не раскрыт'], ['true', 'Раскрыт']])] }] },
+    secrets: { title: 'Секреты', lists: [{ key: 'entries', title: 'Секреты', fields: [field('title', 'Название'), field('summary', 'Суть секрета', 'textarea'), field('knownBy', 'Кто знает'), field('hiddenFrom', 'От кого скрыт'), field('owner', 'Чей секрет', 'select', [['char', 'Персонажа'], ['user', 'Персоны'], ['world', 'Мира']]), field('status', 'Статус', 'select', SECRET_STATUSES)] }] },
     gallery: { title: 'Галерея', lists: ['memories', 'items'].map(key => ({ key, title: key === 'items' ? 'Предметы' : 'Воспоминания', fields: [field('title', 'Название'), field('summary', 'Факт для памяти', 'textarea'), field('detail', 'Личное воспоминание', 'textarea'), field('imagePrompt', 'Визуальный промпт', 'textarea'), field('aspectRatio', 'Пропорции'), field('imageUrl', 'Путь или URL изображения')] })) },
     pending: { title: 'Заметки текущей арки', lists: [{ key: 'eventNotes', title: 'Конспекты интервалов', fixed: true, fields: [field('summary', 'Конспект', 'textarea'), field('arcReason', 'Причина завершения', 'textarea')] }] },
     arcs: { title: 'Арки', lists: [{ key: 'entries', title: 'Сводки арок', fixed: true, fields: [field('title', 'Название'), field('summary', 'Конспект', 'textarea')] }] },
@@ -66,7 +69,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             const body = fields.map(def => inputHtml(def, get(item, def.key), list.key, index)).join('')
                 + (list.fixed ? '' : `<button class="menu_button" type="button" data-edit-remove="${list.key}" data-index="${index}">Удалить запись</button>`);
             return compact
-                ? `<details class="mnema-edit-row mnema-edit-card" data-edit-card="${token}" ${expanded.has(token) ? 'open' : ''}><summary><strong>${escapeHtml(title)}</strong><small>${section === 'secrets' ? (item.revealed ? 'Раскрыт' : 'Не раскрыт') : escapeHtml(preview)}</small><i class="fa-solid fa-chevron-down"></i></summary><div class="mnema-edit-card-body">${body}</div></details>`
+                ? `<details class="mnema-edit-row mnema-edit-card" data-edit-card="${token}" ${expanded.has(token) ? 'open' : ''}><summary><strong>${escapeHtml(title)}</strong><small>${section === 'secrets' ? secretStatusLabel(item.status) : escapeHtml(preview)}</small><i class="fa-solid fa-chevron-down"></i></summary><div class="mnema-edit-card-body">${body}</div></details>`
                 : `<article class="mnema-edit-row">${body}</article>`;
         }).join('');
         return `<section><h4>${list.title}</h4>${rows || '<p>Записей пока нет.</p>'}${list.fixed ? '' : `<button class="menu_button" type="button" data-edit-add="${list.key}">Добавить запись</button>`}</section>`;
@@ -84,7 +87,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             const def = (list ? definition.lists.find(item => item.key === list).fields : definition.fields).find(item => item.key === input.dataset.editKey);
             let value = input.value.trim();
             if (def.type === 'number' || def.type === 'percent') value = value === '' ? null : Number(value);
-            if (def.key === 'indoor' || def.key === 'revealed' || def.key === 'gone') value = value === '' ? null : value === 'true';
+            if (def.key === 'indoor' || def.key === 'gone') value = value === '' ? null : value === 'true';
             if (def.type === 'date' && !value) value = null;
             set(list ? session.draft[list][Number(input.dataset.editIndex)] : session.draft, def.key, value);
         });
@@ -93,7 +96,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         const state = session.state;
         session.section = section;
         session.original = JSON.stringify(state[section]);
-        session.draft = structuredClone(section === 'arcs' ? { entries: state.arcs } : section === 'cast' ? { entries: state.cast || [] } : section === 'secrets' ? { entries: [...state.secrets.unrevealed.map(item => ({ ...item, revealed: false })), ...state.secrets.revealed.map(item => ({ ...item, revealed: true }))] } : state[section]);
+        session.draft = structuredClone(section === 'arcs' ? { entries: state.arcs } : section === 'cast' ? { entries: state.cast || [] } : section === 'secrets' ? { entries: ['unrevealed', 'revealed', 'public'].flatMap(status => state.secrets[status].map(item => ({ ...item, status }))) } : state[section]);
         session.dirty = false;
         session.owner = SECRET_OWNERS.includes(target.owner) ? target.owner : 'user';
         session.expanded = new Set();
@@ -113,13 +116,18 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         collect();
         const draft = session.draft;
         let value = draft;
-        if (section === 'secrets') value = { revealed: draft.entries.filter(item => item.revealed).map(({ revealed, ...item }) => item), unrevealed: draft.entries.filter(item => !item.revealed).map(({ revealed, ...item }) => item) };
+        if (section === 'secrets') {
+            const listOf = item => (SECRET_STATUSES.some(([key]) => key === item.status) ? item.status : 'unrevealed');
+            value = Object.fromEntries(SECRET_STATUSES.map(([status]) => [status, draft.entries.filter(item => listOf(item) === status).map(({ status: _, ...item }) => item)]));
+            // Общеизвестное ни от кого не скрыто — поле «от кого» теряет смысл.
+            for (const item of value.public) item.hiddenFrom = '';
+        }
         if (section === 'secrets') {
             for (const owner of SECRET_OWNERS) {
                 if (secretCount({ secrets: value }, owner) > Math.max(secretLimit(getSettings(), owner), secretCount(state, owner))) return notify('Достигнут лимит секретов в этой категории', 'info');
             }
-            const entries = [...value.revealed, ...value.unrevealed];
-            const oldEntries = [...state.secrets.revealed, ...state.secrets.unrevealed];
+            const entries = [...value.revealed, ...value.unrevealed, ...value.public];
+            const oldEntries = [...state.secrets.revealed, ...state.secrets.unrevealed, ...state.secrets.public];
             for (let i = 0; i < entries.length; i++) {
                 if (oldEntries.some(old => JSON.stringify(old) === JSON.stringify(entries[i]))) continue;
                 if (entries[i].title.length > 60 || entries[i].summary.length > 180) return notify('Сократите секрет: название до 60, содержание до 180 символов', 'info');
@@ -231,7 +239,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
                 const key = button.dataset.editAdd;
                 const item = { id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` };
                 if (session.section === 'gallery') item.kind = key === 'items' ? 'item' : 'memory';
-                if (session.section === 'secrets') { item.owner = session.owner; item.revealed = false; }
+                if (session.section === 'secrets') { item.owner = session.owner; item.status = 'unrevealed'; }
                 session.expanded.add(`${key}:${session.draft[key].length}`);
                 session.draft[key].push(item); session.dirty = true; render();
             }

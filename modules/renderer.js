@@ -206,6 +206,16 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
         // Свои секреты игрок знает всегда, чужие нераскрытые — только по кнопке.
         $('#mnema_user_secrets').html(renderSecretItems(userSecrets, { owner: 'user', spoil: true, peekable: false, emptyText: 'Своих тайн пока не нашлось.' }));
         $('#mnema_char_secrets').html(renderSecretItems(charSecrets, { owner: 'char', spoil: peeking.has('char'), peekable: true, emptyText: 'Чужих тайн пока не нашлось.' }));
+        // Полностью раскрытые — отдельная группа вне лимитов; прятать их уже не от кого.
+        const publicSecrets = (state?.secrets?.public || []).map(item => ({ ...item, revealed: true }));
+        $('#mnema_public_secrets_group').prop('hidden', !publicSecrets.length);
+        $('#mnema_public_secrets_count').text(publicSecrets.length);
+        $('#mnema_public_secrets').html(renderSecretItems(publicSecrets, { owner: 'public', spoil: true, peekable: false, emptyText: '' }));
+    }
+
+    function secretCircle(secret) {
+        return [secret.knownBy ? t('Знают: {who}', { who: secret.knownBy }) : '', secret.hiddenFrom ? t('Скрыт от: {who}', { who: secret.hiddenFrom }) : '']
+            .filter(Boolean).map(part => `<p class="mnema-secret-from">${escapeHtml(part)}</p>`).join('');
     }
 
     function renderSecretItems(items, { owner, spoil, peekable, emptyText }) {
@@ -219,7 +229,7 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
                 <span class="mnema-secret-marker"><i class="fa-solid ${secret.revealed ? 'fa-lock-open' : 'fa-lock'}"></i></span>
                 <div>${veiled
         ? '<h5 class="mnema-secret-veil">Нераскрытая тайна</h5>'
-        : `<h5>${escapeHtml(title)}</h5>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secret.hiddenFrom ? `<p class="mnema-secret-from">${escapeHtml(t('Скрыт от: {who}', { who: secret.hiddenFrom }))}</p>` : ''}`}</div>
+        : `<h5>${escapeHtml(title)}</h5>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}`}</div>
             </article>`;
         }).join('');
         const peek = !peekable || !hidden ? ''

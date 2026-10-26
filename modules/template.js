@@ -19,7 +19,6 @@ export function popupHtml() {
                     <h3 id="mnema_popup_title"><span id="mnema_header_status_dot" class="mnema-header-status-dot" title=""></span> Mnema</h3>
                     <div class="mnema-header-actions">
                         <button id="mnema_analyze_now" type="button" title="Проверить новые сообщения"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Проверить</span></button>
-                        <button id="mnema_demo_fill" type="button" title="Временно: заполнить все разделы примерами (без сохранения)"><i class="fa-solid fa-flask"></i><span>Тест</span></button>
                         <button id="mnema_popup_close" type="button" title="Закрыть" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </header>
@@ -154,6 +153,14 @@ export function popupHtml() {
                                     </header>
 
                                     <div id="mnema_world_secrets" class="mnema-secret-list"></div>
+                                </section>
+                                <section id="mnema_public_secrets_group" class="mnema-secret-group revealed" hidden>
+                                    <header class="mnema-secret-group-head">
+                                        <span class="mnema-secret-icon"><i class="fa-solid fa-lock-open"></i></span>
+                                        <div><h4>Раскрыты полностью</h4><small>Больше ни от кого не скрыты и не занимают лимит</small></div>
+                                        <span id="mnema_public_secrets_count" class="mnema-secret-count">0</span>
+                                    </header>
+                                    <div id="mnema_public_secrets" class="mnema-secret-list"></div>
                                 </section>
                             </div>
                         </section>
@@ -320,7 +327,7 @@ export function popupHtml() {
                             </div>
                             <div class="mnema-settings-section mnema-glass-card">
                                 <h4>Лимиты секретов</h4>
-                                <p>Максимум на категорию, включая раскрытые. 0 запрещает новые записи. Уже сохранённые секреты не удаляются.</p>
+                                <p>Максимум на категорию, включая раскрытые между героями; полностью раскрытые не считаются. 0 запрещает новые записи. Уже сохранённые секреты не удаляются.</p>
                                 <div class="mnema-field-row">
                                     <label class="mnema-field">Персона<input id="mnema_secret_limit_user" data-secret-limit="user" class="text_pole" type="number" min="0" max="100" step="1"></label>
                                     <label class="mnema-field">Персонаж<input id="mnema_secret_limit_char" data-secret-limit="char" class="text_pole" type="number" min="0" max="100" step="1"></label>
