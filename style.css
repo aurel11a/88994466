@@ -2364,6 +2364,16 @@ html body #chat .mnema-arc-fold {
 .mnema-person strong { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .mnema-person header small { overflow: hidden; color: var(--mnema-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .mnema-person > p { margin: 0; color: var(--mnema-muted); font-size: 10px; line-height: 1.4; }
+.mnema-person > p.mnema-person-look { font-style: italic; }
+.mnema-boundaries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.mnema-boundary { padding: 13px 14px; }
+.mnema-boundary header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.mnema-boundary header > i { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; color: var(--mnema-accent); background: color-mix(in srgb, var(--mnema-accent) 9%, transparent); border-radius: 9px; font-size: 12px; }
+.mnema-boundary-unknown header > i, .mnema-boundary-limits header > i { color: var(--mnema-muted); background: color-mix(in srgb, var(--mnema-muted) 8%, transparent); }
+.mnema-boundary strong { display: block; font-size: 12px; font-weight: 600; }
+.mnema-boundary small { display: block; color: var(--mnema-muted); font-size: 9.5px; line-height: 1.35; }
+.mnema-boundary ul { display: grid; gap: 5px; margin: 0; padding-left: 18px; font-size: 11.5px; line-height: 1.5; }
+.mnema-person > p.mnema-person-look i { margin-right: 3px; opacity: 0.6; font-size: 9px; }
 
 .mnema-person-avatar {
     display: grid;
@@ -2447,6 +2457,7 @@ html body #chat .mnema-arc-fold {
     line-height: 1.25;
 }
 .mnema-ib .mnema-ib-cc.gone { opacity: 0.45; }
+.mnema-ib .mnema-ib-cc-look { font-style: italic; opacity: 0.8; }
 .mnema-ib .mnema-ib-cc.bd-soon { border-color: rgba(192, 132, 252, 0.45); }
 .mnema-ib .mnema-ib-cc.bd-near { border-color: #c084fc; background: rgba(192, 132, 252, 0.08); }
 .mnema-ib .mnema-ib-cc.bd-today { border-color: #f5b84b; background: rgba(245, 184, 75, 0.12); }

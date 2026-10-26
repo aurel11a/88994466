@@ -8,6 +8,7 @@ import { t } from './i18n.js';
 import { RECAP_KEYS, RECAP_LABELS } from './arc-summary.js';
 import { galleryEnabled } from './gallery-data.js';
 import { renderPeople } from './people.js';
+import { renderBoundaries } from './boundaries.js';
 import { renderDates } from './occasions.js';
 
 
@@ -104,6 +105,7 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
         renderSecrets(state);
         renderCalendar(state);
         renderPeople(state, { user: getContext()?.name1 || t('Персона'), char: getContext()?.name2 || t('Персонаж') });
+        renderBoundaries(state, getContext()?.name2 || t('Персонаж'));
         renderDates(state);
         renderHealth(state);
         renderRelationship(state);

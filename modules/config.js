@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     trackRelationships: true,
     trackCalendar: true,
     trackPeople: true,
+    // Рамки персонажа: что он знает, чего не знает и чего не сделает.
+    trackBoundaries: true,
     // Праздники мира: автоподбор после анализа и показ. Дни рождения героев
     // работают и без них.
     trackHolidays: true,

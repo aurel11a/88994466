@@ -7,6 +7,7 @@ import { galleryEnabled } from './gallery-data.js';
 import { normalizeHolidayCalendar } from './holidays.js';
 import { normalizeCast } from './people.js';
 import { normalizeOccasions } from './occasions.js';
+import { normalizeBoundaries } from './boundaries.js';
 
 // Заглушка пустой стадии — подпись для окна, а не факт истории. Везде, где
 // состояние уезжает в промпт, её приходится отличать от настоящего значения:
@@ -27,6 +28,7 @@ export function createState(chat) {
         gallery: { memories: [], items: [] },
         cast: [],
         castMeta: { bans: [], censusAt: null },
+        boundaries: normalizeBoundaries(null),
         world: { location: '', description: '', characterOutfit: '', userOutfit: '', indoor: null, clock: '', clockIndex: null, timeOfDay: '', weather: '', temperature: null, updatedAt: null },
     };
 }
@@ -59,6 +61,7 @@ export function normalizeState(state, chat) {
     state.health.mood = state.health.mood && typeof state.health.mood === 'object' ? state.health.mood : null;
     state.health.injuries = Array.isArray(state.health.injuries) ? state.health.injuries : [];
     state.relationship = normalizeRelationship(state.relationship);
+    state.boundaries = normalizeBoundaries(state.boundaries);
     state.gallery ??= {};
     state.gallery.memories = normalizeGalleryEntries(state.gallery.memories, 'memory');
     state.gallery.items = normalizeGalleryEntries(state.gallery.items, 'item');
@@ -114,6 +117,7 @@ export function createSnapshot(state) {
         gallery: { memories: lightGallery(state.gallery.memories), items: lightGallery(state.gallery.items) },
         cast: structuredClone(state.cast || []),
         castCensusAt: state.castMeta?.censusAt ?? null,
+        boundaries: structuredClone(state.boundaries || null),
         occasions: structuredClone(state.occasions || null),
     };
 }
@@ -166,6 +170,8 @@ function applySnapshot(state, snapshot, chat) {
     // Снимки до отдельного списка общеизвестных его не знали.
     state.secrets.public ??= [];
     state.gallery = { memories: restore(snapshot.gallery?.memories), items: restore(snapshot.gallery?.items) };
+    // Узнанное по ходу истории принадлежит ветке; старые снимки рамок не знали.
+    if (snapshot.boundaries) state.boundaries = structuredClone(snapshot.boundaries);
     // Старые снимки людей не знали — тогда список остаётся как есть.
     if (Array.isArray(snapshot.cast)) {
         state.cast = structuredClone(snapshot.cast);

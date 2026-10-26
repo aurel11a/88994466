@@ -381,6 +381,7 @@ function castCard(member, names, today) {
             <p><b>${escapeHtml(names.user)}:</b> ${escapeHtml(member.howUser || t(LEVEL_WORDS[relLevel(member.relUser ?? 0)]))}</p>
             <p><b>${escapeHtml(names.char)}:</b> ${escapeHtml(member.howChar || t(LEVEL_WORDS[relLevel(member.relChar ?? 0)]))}</p>
             ${member.role ? `<p>${escapeHtml(member.role)}</p>` : ''}
+            ${member.look ? `<p class="mnema-ib-cc-look">${escapeHtml(member.look)}</p>` : ''}
         </details>
     </div>`;
 }

@@ -32,6 +32,7 @@ export function popupHtml() {
                         <div class="mnema-sidebar-label">Статус</div>
                         <button class="mnema-tab-btn" data-mnema-tab="world" title="Мир"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-earth-europe"></i><span class="mnema-tab-label">Мир</span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="relationships" title="Отношения"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-heart"></i><span class="mnema-tab-label">Отношения</span></button>
+                        <button class="mnema-tab-btn" data-mnema-tab="boundaries" title="Рамки персонажа"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-user-shield"></i><span class="mnema-tab-label">Рамки</span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="people" title="Люди"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-users"></i><span class="mnema-tab-label">Люди</span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="calendar" title="Календарь"><span class="mnema-tab-ornament">✦</span><i class="fa-regular fa-calendar"></i><span class="mnema-tab-label">Календарь</span><span id="mnema_calendar_badge" class="mnema-tab-badge" hidden></span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="health" title="Здоровье"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-notes-medical"></i><span class="mnema-tab-label">Здоровье</span><span id="mnema_health_badge" class="mnema-tab-badge critical" hidden>!</span></button>
@@ -195,6 +196,11 @@ export function popupHtml() {
                                 <div id="mnema_dates" class="mnema-calendar-items"></div>
                             </section>
                         </section>
+                        <section class="mnema-tab-panel" data-mnema-panel="boundaries">
+                            <div class="mnema-tab-title"><span>✦</span> <span id="mnema_boundaries_title">Рамки</span><button type="button" class="mnema-section-edit" data-mnema-focus="boundaries" data-focus-icon="fa-solid fa-arrows-rotate" title="Пересобрать рамки по карточке и истории" aria-label="Пересобрать рамки по карточке и истории"><i class="fa-solid fa-arrows-rotate"></i></button></div>
+                            <p class="mnema-hint">Что {{char}} знает по своей жизни, чего не знает и чего не сделает — чтобы персонаж не знал и не умел больше, чем может такой человек. Mnema составляет рамки по карточке один раз, а то, чему персонаж научился, дописывает по ходу истории.</p>
+                            <div id="mnema_boundaries" class="mnema-boundaries"></div>
+                        </section>
                         <section class="mnema-tab-panel" data-mnema-panel="people">
                             <div class="mnema-tab-title"><span>✦</span> Люди <span id="mnema_people_count" class="mnema-secret-count"></span><button type="button" class="mnema-section-edit" data-mnema-focus="people" data-focus-icon="fa-solid fa-user-plus" title="Провести перепись по всей истории" aria-label="Провести перепись по всей истории"><i class="fa-solid fa-user-plus"></i></button></div>
                             <p class="mnema-hint">Все, кроме двух героев: кто кому кем приходится, дни рождения и как каждый ладит с героями. Перепись идёт сама примерно раз в 20 сообщений; основной модели уходят только те, кого назвали в последних репликах.</p>
@@ -314,6 +320,7 @@ export function popupHtml() {
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_relationships" type="checkbox"> <span><strong>Отношения</strong><small>Обновлять стадию и шкалы для {{char}} и {{user}}</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_calendar" type="checkbox"> <span><strong>Календарь</strong><small>Отслеживать сюжетную дату, дни рождения и планы</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_people" type="checkbox"> <span><strong>Люди</strong><small>Перепись людей истории: родня, друзья, дни рождения, отношения с героями</small></span></label>
+                                    <label class="mnema-check mnema-glass-card"><input id="mnema_track_boundaries" type="checkbox"> <span><strong>Рамки персонажа</strong><small>Что {{char}} знает, чего не знает и чего не сделает</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_health" type="checkbox"> <span><strong>Здоровье</strong><small>Сытость, энергия, настроение и травмы</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_secrets" type="checkbox"> <span><strong>Секреты</strong><small>Раскрытые и нераскрытые сюжетные секреты</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_collect_gallery" type="checkbox"> <span><strong>Галерея</strong><small>Собирать важные воспоминания и памятные предметы</small></span></label>

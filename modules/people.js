@@ -16,6 +16,7 @@ export const CAST_GROUPS = Object.freeze(['kin_user', 'kin_char', 'kin_both', 'f
 export const CENSUS_EVERY = 20;
 const CENSUS_EVERY_SPARSE = 8;
 export const CENSUS_DEPTH = 40;
+export const LOOK_LIMIT = 240;
 
 const nameKey = value => String(value || '').normalize('NFKC').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -78,6 +79,9 @@ export function normalizeMember(entry) {
         name,
         // Поля Хранителя знаний (ветка beta): храним как есть, чтобы списки не разошлись.
         role: String(source.role || '').trim().slice(0, 120),
+        // Внешность словами самой истории: без неё модель каждый раз рисует
+        // второстепенного человека заново, и у соседки то карие глаза, то серые.
+        look: String(source.look || '').trim().slice(0, LOOK_LIMIT),
         relation: String(source.relation || '').trim().slice(0, 160),
         knows: [...new Set((Array.isArray(source.knows) ? source.knows : String(source.knows || '').split('\n'))
             .map(title => String(title || '').trim()).filter(Boolean))].slice(0, 20),
@@ -136,7 +140,7 @@ export function applyCensus(state, result) {
     let added = 0, changed = 0;
     for (const raw of Array.isArray(result?.people) ? result.people : []) {
         const person = normalizeMember({
-            name: raw?.name, group: raw?.group, toUser: raw?.to_user, toChar: raw?.to_char, role: raw?.role,
+            name: raw?.name, group: raw?.group, toUser: raw?.to_user, toChar: raw?.to_char, role: raw?.role, look: raw?.look,
             birthday: raw?.birthday, relUser: raw?.with_user, relChar: raw?.with_char, howUser: raw?.how_user, howChar: raw?.how_char,
         });
         if (!person || banned(state, person.name)) continue;
@@ -147,10 +151,13 @@ export function applyCensus(state, result) {
             added++;
             continue;
         }
-        // Известного дополняем только пустым: то, что поправил пользователь,
-        // перепись не трогает вовсе.
-        if (existing.edited) continue;
         let touched = false;
+        // Пустую внешность дописываем и после правки руками: это не перезапись,
+        // а то, чего пользователь сам не указал.
+        if (!existing.look && person.look) { existing.look = person.look; touched = true; }
+        // Остальное известного дополняем только пустым: то, что поправил
+        // пользователь, перепись не трогает вовсе.
+        if (existing.edited) { if (touched) changed++; continue; }
         for (const key of ['name', 'toUser', 'toChar', 'role', 'birthday', 'howUser', 'howChar']) {
             if (!existing[key] && person[key]) { existing[key] = person[key]; touched = true; }
         }
@@ -163,12 +170,14 @@ export function applyCensus(state, result) {
         const member = raw?.name && state.cast.find(item => samePerson(item.name, raw.name));
         if (!member) continue;
         if (/^(gone|left|dead)$/i.test(String(raw.status || '').trim())) { member.gone = true; changed++; continue; }
-        const before = JSON.stringify([member.relUser, member.relChar, member.howUser, member.howChar]);
+        const before = JSON.stringify([member.relUser, member.relChar, member.howUser, member.howChar, member.look]);
+        // Внешность меняется только по истории: шрам, стрижка, отросшая борода.
+        if (String(raw.look || '').trim()) member.look = String(raw.look).trim().slice(0, LOOK_LIMIT);
         if (relOf(raw.with_user) !== null) member.relUser = relOf(raw.with_user);
         if (relOf(raw.with_char) !== null) member.relChar = relOf(raw.with_char);
         if (String(raw.how_user || '').trim()) member.howUser = String(raw.how_user).trim().slice(0, 80);
         if (String(raw.how_char || '').trim()) member.howChar = String(raw.how_char).trim().slice(0, 80);
-        if (before !== JSON.stringify([member.relUser, member.relChar, member.howUser, member.howChar])) changed++;
+        if (before !== JSON.stringify([member.relUser, member.relChar, member.howUser, member.howChar, member.look])) changed++;
     }
     syncCastBirthdays(state);
     return { added, changed };
@@ -302,6 +311,7 @@ function personCard(member, names, today) {
             <button type="button" class="mnema-person-remove" data-person-id="${escapeHtml(member.id)}" title="${t('Убрать человека — перепись его не вернёт')}" aria-label="${t('Убрать человека')}"><i class="fa-solid fa-xmark"></i></button>
         </header>
         ${member.role ? `<p>${escapeHtml(member.role)}</p>` : ''}
+        ${member.look ? `<p class="mnema-person-look"><i class="fa-solid fa-eye" aria-hidden="true"></i> ${escapeHtml(member.look)}</p>` : ''}
         ${birthday}
         ${relBar(member.relUser, member.howUser, names.user)}
         ${relBar(member.relChar, member.howChar, names.char)}

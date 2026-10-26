@@ -4,11 +4,12 @@ import { getCurrentChatId } from '/script.js';
 import { parseJsonResponse, requestModel } from './model-api.js';
 import { participantContext } from './analysis.js';
 import { gallerySceneMessages } from './gallery-data.js';
-import { buildCensusPrompt, buildDatePlanPrompt, buildFocusPrompt, buildHolidayPrompt, buildOccasionPrompt, buildRelationshipPrompt } from './prompts.js';
+import { buildBoundariesPrompt, buildCensusPrompt, buildDatePlanPrompt, buildFocusPrompt, buildHolidayPrompt, buildOccasionPrompt, buildRelationshipPrompt } from './prompts.js';
 import { applyCensus, CENSUS_DEPTH, nameCandidates } from './people.js';
 import { applyHolidayUpdates, upcomingHolidays } from './holidays.js';
 import { applyRelationshipUpdate, applySecretsUpdate, normalizeRelationship } from './state.js';
 import { applyCalendarUpdates } from './calendar.js';
+import { applyBoundaries } from './boundaries.js';
 import { notify } from './utils.js';
 import { t } from './i18n.js';
 
@@ -118,6 +119,18 @@ export async function requestDatePlan({ context, state, settings, tone }) {
     return parseJsonResponse(await requestModel(prompt, settings, 800, 'date-plan'));
 }
 
+// Рамки персонажа: по кнопке — пересборка, после первого анализа — один раз.
+export async function requestBoundaries({ context, state, settings, focus = false }) {
+    const prompt = buildBoundariesPrompt({
+        state,
+        participants: participantContext(context),
+        messages: relationshipStoryMessages(context.chat, 30),
+        characterName: context.name2,
+        userName: context.name1,
+    });
+    return parseJsonResponse(await requestModel(prompt, settings, 1600, focus ? 'focus:boundaries' : 'boundaries'));
+}
+
 // Перепись людей: по кнопке — полная, после анализа — обычная. Окно большое:
 // брата, о котором говорили сорок сообщений назад, тоже надо застать.
 export async function requestCensus({ context, state, settings, full = false }) {
@@ -145,7 +158,8 @@ export function createFocusController({ getState, getSettings, onChanged, isProc
         if (secrets && !settings.trackSecrets) return notify('Раздел «Секреты» выключен в настройках', 'info');
         if (relationship && !settings.trackRelationships) return notify('Раздел «Отношения» выключен в настройках', 'info');
         if (kind === 'people' && !settings.trackPeople) return notify('Раздел «Люди» выключен в настройках', 'info');
-        if (!secrets && !relationship && kind !== 'people' && !settings.trackCalendar) return notify('Раздел «Календарь» выключен в настройках', 'info');
+        if (kind === 'boundaries' && !settings.trackBoundaries) return notify('Раздел «Рамки» выключен в настройках', 'info');
+        if (!secrets && !relationship && kind !== 'people' && kind !== 'boundaries' && !settings.trackCalendar) return notify('Раздел «Календарь» выключен в настройках', 'info');
         const context = getContext();
         const chatId = getCurrentChatId();
         const state = getState();
@@ -173,6 +187,29 @@ export function createFocusController({ getState, getSettings, onChanged, isProc
                 }
                 onChanged();
                 notify(t('Перепись: новых {added}, обновлено {changed}', { added, changed }), added || changed ? 'success' : 'info');
+            } catch (error) {
+                if (current()) notify(error.message || String(error), 'error');
+            } finally {
+                busy = null;
+                onChanged();
+            }
+            return;
+        }
+        if (kind === 'boundaries') {
+            try {
+                const result = await requestBoundaries({ context, state, settings, focus: true });
+                if (!current()) return;
+                const rollback = structuredClone(state.boundaries);
+                const count = applyBoundaries(state, result);
+                try {
+                    if (!count) throw new Error('Модель не вернула ни одной рамки');
+                    await context.saveChat();
+                } catch (error) {
+                    state.boundaries = rollback;
+                    throw error;
+                }
+                onChanged();
+                notify(t('Рамки персонажа пересобраны · строк: {n}', { n: count }), 'success');
             } catch (error) {
                 if (current()) notify(error.message || String(error), 'error');
             } finally {

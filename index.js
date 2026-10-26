@@ -44,7 +44,8 @@ import { setInfoblockView } from './modules/infoblock.js';
 import { applySceneToState, buildInfoblock, hasSceneTag, infoblockInstruction, lastCharacterMessageIndex, parseSceneTag, readStoredScene, removeInfoblocks, renderInfoblock, sceneTagSource, setTrailFocus, storeScene, stripSceneTagFromMessage } from './modules/infoblock.js';
 import { clearDebugLog, debugLog, downloadDebugReport, installDebugCapture, onDebugChange, renderDebugLog } from './modules/debug-log.js';
 import { applyHolidayUpdates, banHoliday, holidaysNeeded } from './modules/holidays.js';
-import { requestCensus, requestDatePlan, requestHolidays, requestOccasion } from './modules/focus.js';
+import { requestBoundaries, requestCensus, requestDatePlan, requestHolidays, requestOccasion } from './modules/focus.js';
+import { applyBoundaries, applyBoundariesUpdate, boundariesEmpty } from './modules/boundaries.js';
 import { agentDue, applyOccasionResult, consumeVoice, createDateOffer, dateRollDue, dateTone, decideOffer, expireOccasions, maybeInvite, pendingRecap, trackedOccasion } from './modules/occasions.js';
 import { setWorldHolidays } from './modules/holidays.js';
 import { applyCensus, banMember, censusDue } from './modules/people.js';
@@ -218,6 +219,7 @@ function updateSectionVisibility() {
         relationships: settings.trackRelationships,
         calendar: settings.trackCalendar,
         people: settings.trackPeople,
+        boundaries: settings.trackBoundaries,
         health: settings.trackHealth,
         secrets: settings.trackSecrets,
         gallery: settings.collectGallery,
@@ -250,6 +252,7 @@ function syncSettingsUi() {
     $('#mnema_track_relationships').prop('checked', settings.trackRelationships);
     $('#mnema_track_calendar').prop('checked', settings.trackCalendar);
     $('#mnema_track_people').prop('checked', settings.trackPeople);
+    $('#mnema_track_boundaries').prop('checked', settings.trackBoundaries !== false);
     $('#mnema_track_holidays').prop('checked', settings.trackHolidays !== false);
     $('#mnema_era_mode').val(settings.eraMode || 'auto');
     $('#mnema_census_every').val(settings.censusEvery);
@@ -518,6 +521,7 @@ async function analyzeBatch(chat, state, indices, epoch, options = {}) {
     await refreshBehavior(chat, state, epoch);
     await refreshHolidays(chat, state, epoch);
     await refreshPeople(chat, state, epoch, indices[indices.length - 1]);
+    await refreshBoundaries(chat, state, epoch);
     // Конец арки помечаем на самой заметке: из-за буфера арка может закрыться
     // не сразу, а заметки следующей тем временем ложатся следом.
     if (closeArc || await arcLimitReached(chat, state)) note.arcEnd = true;
@@ -675,6 +679,24 @@ async function refreshPeople(chat, state, epoch, through) {
     }
 }
 
+// Рамки составляем один раз, когда их ещё нет: профиль за чат почти не меняется,
+// а то, чему персонаж научился, дописывает обычный анализ. Отметку ставим до
+// запроса, чтобы сбой не повторялся на каждом интервале.
+async function refreshBoundaries(chat, state, epoch) {
+    if (!settings.trackBoundaries || state.boundaries.checked || !boundariesEmpty(state.boundaries)) return false;
+    state.boundaries.checked = true;
+    try {
+        const result = await requestBoundaries({ context: getContext(), state, settings });
+        if (epoch !== chatEpoch || getContext()?.chat !== chat) return false;
+        const count = applyBoundaries(state, result);
+        debugLog('info', 'boundaries', `записано строк: ${count}`, settings.debugPrompts ? result : undefined);
+        return count > 0;
+    } catch (error) {
+        console.warn('[Mnema] Рамки персонажа не составлены:', error);
+        return false;
+    }
+}
+
 function applyAnalysisState(chat, state, result, indices = null) {
     syncCalendarDate(chat, state);
     // Анализ видел только свою пачку сообщений, поэтому и время помечаем её
@@ -687,6 +709,7 @@ function applyAnalysisState(chat, state, result, indices = null) {
     applyHealthUpdate(state, result.health_update || result.health, settings);
     applyRelationshipUpdate(state, result.relationship_update || result.relationship, settings);
     applySecretsUpdate(state, result.secrets_update || result.secrets, settings);
+    if (settings.trackBoundaries) applyBoundariesUpdate(state, result.boundaries_update);
     applyGalleryUpdates(state, result.gallery_updates || result.gallery, settings, indices ? serializeMessages(chat, indices) : []);
 }
 
@@ -1605,6 +1628,7 @@ function bindEvents() {
     $(document).on('change', '#mnema_track_relationships', function () { settings.trackRelationships = this.checked; saveSettings(); updateSectionVisibility(); });
     $(document).on('change', '#mnema_track_calendar', function () { settings.trackCalendar = this.checked; saveSettings(); updateSectionVisibility(); });
     $(document).on('change', '#mnema_track_people', function () { settings.trackPeople = this.checked; saveSettings(); updateSectionVisibility(); });
+    $(document).on('change', '#mnema_track_boundaries', function () { settings.trackBoundaries = this.checked; saveSettings(); updateSectionVisibility(); });
     $(document).on('change', '#mnema_track_holidays', function () { settings.trackHolidays = this.checked; saveSettings(); renderOverview(); if (settings.infoblock) decorateInfoblocks(); });
     $(document).on('change', '#mnema_era_mode', function () { settings.eraMode = this.value; saveSettings(); });
     $(document).on('change', '#mnema_census_every', function () { settings.censusEvery = this.value; saveSettings(); this.value = settings.censusEvery; });
