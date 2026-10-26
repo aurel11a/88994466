@@ -107,7 +107,9 @@ export function popupHtml() {
                         <section class="mnema-tab-panel" data-mnema-panel="memories">
                             <div class="mnema-tab-title"><span>✦</span> Воспоминания</div>
                             <div class="mnema-section-head"><h4>Текущая арка</h4><span id="mnema_pending_count"></span></div>
-                            <div id="mnema_pending"></div>
+                            <p class="mnema-hint">Отметьте пакет, чтобы закрыть арку на нём, не дожидаясь решения модели: в неё войдут все пакеты с первого по отмеченный.</p>
+                            <div id="mnema_pending" data-picked="-1"></div>
+                            <button id="mnema_pending_arc" class="menu_button mnema-pending-arc" type="button" hidden><i class="fa-solid fa-box-archive"></i> <span>Собрать арку</span></button>
                         </section>
                         <section class="mnema-tab-panel" data-mnema-panel="gallery">
                             <div class="mnema-tab-title"><span>✦</span> Галерея</div>
@@ -210,8 +212,8 @@ export function popupHtml() {
                             </div>
                             <div id="mnema_calendar_week" class="mnema-calendar-week"></div>
                             <section class="mnema-calendar-list-block mnema-holidays-block">
-                                <div class="mnema-calendar-list-title"><span><i class="fa-solid fa-star"></i> Праздники</span><span><b id="mnema_holiday_count">0</b><button type="button" class="mnema-section-edit" data-mnema-focus="holidays" data-focus-icon="fa-solid fa-rotate" title="Подобрать праздники заново" aria-label="Подобрать праздники заново"><i class="fa-solid fa-rotate"></i></button></span></div>
-                                <p class="mnema-calendar-hint">Дни, которые держит весь мир истории, и дни рождения. Праздники мира Mnema подбирает сама, когда впереди остаётся меньше двух.</p>
+                                <div class="mnema-calendar-list-title"><span><i class="fa-solid fa-star"></i> Праздники</span><span><b id="mnema_holiday_count">0</b><button type="button" class="mnema-section-edit" data-mnema-edit="calendar" data-edit-add-item="holidays" title="Добавить свой праздник" aria-label="Добавить свой праздник"><i class="fa-solid fa-plus"></i></button><button type="button" class="mnema-section-edit" data-mnema-focus="holidays" data-focus-icon="fa-solid fa-rotate" title="Подобрать праздники заново" aria-label="Подобрать праздники заново"><i class="fa-solid fa-rotate"></i></button></span></div>
+                                <p class="mnema-calendar-hint">Дни, которые держит весь мир истории, и дни рождения. Праздники мира Mnema подбирает сама, когда впереди остаётся меньше двух. Свои можно добавить кнопкой «+» — их подбор не трогает.</p>
                                 <p id="mnema_holiday_era" class="mnema-calendar-hint" hidden></p>
                                 <div id="mnema_holidays" class="mnema-calendar-items mnema-holiday-list"></div>
                             </section>
@@ -302,6 +304,7 @@ export function popupHtml() {
                                     <label class="mnema-field">Буфер в токенах<input id="mnema_arc_buffer_tokens" class="text_pole" type="number" min="0" max="200000" step="500" placeholder="0 — без буфера"><small>То же, но хвост меряется токенами. Если заданы оба буфера, действует более длинный</small></label>
                                     <label class="mnema-field">Максимум отдельных арок<input id="mnema_arc_limit" class="text_pole" type="number" min="0" max="50" placeholder="0 — без предела"><small>Когда арок становится больше, самые старые сливаются в одно большое саммари</small></label>
                                 </div>
+                                <label class="mnema-check mnema-glass-card"><input id="mnema_arc_from_buffer" type="checkbox"> <span><strong>Всё выше буфера — сразу в арку</strong><small>Сообщения, вышедшие за буфер, тут же сворачиваются в арку и скрываются, не дожидаясь развязки сюжета. Арка собирается шагами по «Проверять каждые N сообщений». Нужен буфер в сообщениях или токенах.</small></span></label>
                                 <p class="mnema-hint">Обычно арку закрывает модель, когда сюжет пришёл к развязке. Лимиты — страховка от бесконечной арки: как только накопленные сообщения превышают предел, Mnema закрывает её сама на ближайшем анализе. 0 отключает ограничение.</p>
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_infoblock" type="checkbox"> <span><strong>Режим «инфоблок»</strong><small>Основная модель дописывает метку сцены, Mnema превращает её в плашку под сообщением и вырезает метку из контекста</small></span></label>
                             </div>

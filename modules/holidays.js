@@ -140,11 +140,39 @@ export function normalizeHoliday(item) {
         type: HOLIDAY_TYPES.includes(type) ? type : 'folk',
         prep: clampInt(item.prep, 0, 45, null),
         icon: ICONS[icon] ? icon : '',
+        // Свой праздник добавил или поправил пользователь: подбор его не
+        // перезаписывает, не вытесняет лимитом и не стирает при пересборке.
+        custom: Boolean(item.custom),
+        // Ежегодный переезжает на следующий год, когда прошёл. Месяц-день
+        // помним отдельно: 29 февраля иначе навсегда съехало бы на 28-е.
+        yearly: Boolean(item.yearly),
+        ...(item.yearly ? { monthDay: yearlyMonthDay(item.monthDay, isoOfDay(start)) } : {}),
     };
 }
 
+// Сохранённый месяц-день верен, пока дата не ушла от него дальше, чем на день
+// (29 февраля в невисокосный год): иначе дату поправили руками.
+function yearlyMonthDay(stored, iso) {
+    const own = iso.slice(5);
+    if (!/^\d{2}-\d{2}$/.test(stored || '')) return own;
+    return stored.slice(0, 2) === own.slice(0, 2) && Math.abs(Number(stored.slice(3)) - Number(own.slice(3))) <= 1 ? stored : own;
+}
+
+function rollYearly(holiday, today) {
+    if (!holiday.yearly || today === null || holidayEnd(holiday) >= today) return holiday;
+    const [month, day] = (holiday.monthDay || holiday.date.slice(5)).split('-');
+    const on = year => dayOfIso(`${year}-${month}-${day}`) ?? dayOfIso(`${year}-${month}-${Number(day) - 1}`);
+    const current = Number(isoOfDay(today).slice(0, 4));
+    for (const year of [current - 1, current, current + 1]) {
+        const start = on(year);
+        if (start !== null && start + holiday.days - 1 >= today) return { ...holiday, date: isoOfDay(start), monthDay: `${month}-${day}` };
+    }
+    return holiday;
+}
+
 export function normalizeHolidayCalendar(calendar) {
-    calendar.holidays = (Array.isArray(calendar.holidays) ? calendar.holidays : []).map(normalizeHoliday).filter(Boolean);
+    const today = dayOfIso(calendar.currentDate);
+    calendar.holidays = (Array.isArray(calendar.holidays) ? calendar.holidays : []).map(normalizeHoliday).filter(Boolean).map(holiday => rollYearly(holiday, today));
     calendar.holidayBans = (Array.isArray(calendar.holidayBans) ? calendar.holidayBans : []).map(titleKey).filter(Boolean);
     calendar.era = String(calendar.era || '').trim().slice(0, 160);
     calendar.holidaysCheckedFor = typeof calendar.holidaysCheckedFor === 'string' ? calendar.holidaysCheckedFor : null;
@@ -165,18 +193,27 @@ export const holidayBanned = (calendar, title) => (calendar.holidayBans || []).i
 export function banHoliday(calendar, id) {
     const holiday = (calendar.holidays || []).find(item => item.id === id);
     if (!holiday) return false;
+    // Свой праздник просто удаляется: запрещать его подбор незачем.
+    if (holiday.custom) { calendar.holidays = calendar.holidays.filter(item => item !== holiday); return true; }
     const key = titleKey(holiday.title);
     if (key && !calendar.holidayBans.includes(key)) calendar.holidayBans.push(key);
     calendar.holidays = calendar.holidays.filter(item => titleKey(item.title) !== key);
     return true;
 }
 
+export function banHolidayTitle(calendar, title) {
+    const key = titleKey(title);
+    if (key && !calendar.holidayBans.includes(key)) calendar.holidayBans.push(key);
+}
+
 function sortAndPrune(calendar) {
     const today = dayOfIso(calendar.currentDate);
-    calendar.holidays = calendar.holidays
+    const sorted = calendar.holidays
         .filter(holiday => today === null || holidayEnd(holiday) >= today - HOLIDAY_KEEP_PAST_DAYS)
-        .sort((a, b) => holidayStart(a) - holidayStart(b))
-        .slice(-HOLIDAY_LIMIT);
+        .sort((a, b) => holidayStart(a) - holidayStart(b));
+    // Сверх лимита уходят самые ранние из подобранных, свои остаются.
+    let excess = sorted.length - HOLIDAY_LIMIT;
+    calendar.holidays = sorted.filter(holiday => excess <= 0 || holiday.custom || (excess--, false));
 }
 
 /** @returns {number} сколько праздников прибавилось */
@@ -186,13 +223,15 @@ export function applyHolidayUpdates(calendar, result, { rebuild = false } = {}) 
     if (era) calendar.era = era.slice(0, 160);
     const today = dayOfIso(calendar.currentDate);
     const incoming = (Array.isArray(result.holidays) ? result.holidays : [])
-        .map(normalizeHoliday)
+        .map(item => normalizeHoliday({ ...item, custom: false, yearly: false }))
         .filter(holiday => holiday && !holidayBanned(calendar, holiday.title) && (today === null || holidayEnd(holiday) >= today));
-    // Пересборка заменяет всё, что ещё впереди; прошедшее — уже история.
-    if (rebuild) calendar.holidays = calendar.holidays.filter(holiday => today !== null && holidayEnd(holiday) < today);
+    // Пересборка заменяет всё подобранное, что ещё впереди; прошедшее — уже
+    // история, свои праздники — решение пользователя.
+    if (rebuild) calendar.holidays = calendar.holidays.filter(holiday => holiday.custom || (today !== null && holidayEnd(holiday) < today));
     let added = 0;
     for (const holiday of incoming) {
         const existing = calendar.holidays.findIndex(item => sameHoliday(item, holiday));
+        if (existing >= 0 && calendar.holidays[existing].custom) continue;
         if (existing >= 0) calendar.holidays[existing] = { ...holiday, id: calendar.holidays[existing].id };
         else { calendar.holidays.push(holiday); added++; }
     }
@@ -273,7 +312,7 @@ export const worldHolidaysEnabled = () => worldHolidaysOn;
 export function upcomingHolidays(calendar, names = null) {
     const today = dayOfIso(calendar?.currentDate);
     if (today === null) return [];
-    return [...(worldHolidaysOn ? calendar.holidays || [] : []), ...(names ? birthdayHolidays(calendar, names) : [])]
+    return [...(calendar.holidays || []).filter(holiday => worldHolidaysOn || holiday.custom), ...(names ? birthdayHolidays(calendar, names) : [])]
         .filter(holiday => holidayEnd(holiday) >= today)
         .map(holiday => ({ holiday, daysTo: holidayStart(holiday) - today, dayIndex: today - holidayStart(holiday) + 1 }))
         // В один день свой день рождения важнее любого праздника мира.
@@ -282,8 +321,8 @@ export function upcomingHolidays(calendar, names = null) {
 
 export function holidaysOnDay(calendar, iso) {
     const day = dayOfIso(iso);
-    if (day === null || !worldHolidaysOn) return [];
-    return (calendar?.holidays || []).filter(holiday => day >= holidayStart(holiday) && day <= holidayEnd(holiday));
+    if (day === null) return [];
+    return (calendar?.holidays || []).filter(holiday => (worldHolidaysOn || holiday.custom) && day >= holidayStart(holiday) && day <= holidayEnd(holiday));
 }
 
 // Подбирать ли праздники: дата известна, а впереди их меньше двух. На одну и ту

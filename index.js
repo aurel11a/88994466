@@ -66,7 +66,7 @@ let manualModels = [];
 let manualModelsSource = '';
 let manualModelsBusy = false;
 
-const { getParticipantVisuals, renderGallery, renderOverview, setSecretPeek, isPeeking, peekedOwners } = createRenderer({
+const { getParticipantVisuals, renderGallery, renderOverview, setSecretPeek, isPeeking, peekedOwners, pickPendingNotes } = createRenderer({
     getState,
     getSettings: () => settings,
     isProcessing: () => processing,
@@ -240,6 +240,7 @@ function syncSettingsUi() {
     $('#mnema_arc_max_tokens').val(settings.arcMaxTokens || '');
     $('#mnema_arc_visible_buffer').val(settings.arcVisibleBuffer || '');
     $('#mnema_arc_buffer_tokens').val(settings.arcBufferTokens || '');
+    $('#mnema_arc_from_buffer').prop('checked', Boolean(settings.arcFromBuffer));
     $('#mnema_arc_limit').val(settings.arcLimit || '');
     $('#mnema_connection_mode').val(settings.connectionMode);
     $('#mnema_debug_prompts').prop('checked', Boolean(settings.debugPrompts));
@@ -808,6 +809,36 @@ async function regenerateArc(arcId) {
     }
 }
 
+// Ручная сборка арки из выбранных пакетов. Пометки модели до выбранного
+// снимаем: пользователь сам сказал, что всё это одна арка.
+async function closeArcAt(noteIndex) {
+    if (processing || focus.status().busy || gallery.status().busy) return notify('Дождитесь окончания текущей операции', 'info');
+    const chat = getContext()?.chat;
+    const state = getState({ create: false });
+    const notes = state?.pending?.eventNotes || [];
+    if (!Array.isArray(chat) || !notes[noteIndex]) return;
+    const epoch = chatEpoch;
+    const marks = notes.map(note => note.arcEnd);
+    notes.forEach((note, index) => { if (index < noteIndex) delete note.arcEnd; });
+    notes[noteIndex].arcEnd = true;
+    state.pending.closeRequested = true;
+    processing = true;
+    renderOverview();
+    try {
+        const arc = await finalizeArc(chat, state, epoch, { force: true });
+        if (!arc) throw new Error('Не удалось собрать арку: у пакетов не осталось сообщений');
+        pickPendingNotes(-1);
+    } catch (error) {
+        // Пометки возвращаем как были — иначе модельная развязка потерялась бы.
+        notes.forEach((note, index) => { if (marks[index]) note.arcEnd = true; else delete note.arcEnd; });
+        state.pending.closeRequested = notes.some(note => note.arcEnd);
+        if (!/Чат сменился/.test(error.message)) notify(error.message || String(error), 'error');
+    } finally {
+        processing = false;
+        renderOverview();
+    }
+}
+
 // Буфер — хвост чата, в который арка не заходит вовсе: сводка пересказывает
 // события, но не сохраняет голос сцены, и без нескольких живых реплик перед
 // носом модель на стыке арок сбивается на пересказ. Конспекты по этим
@@ -828,6 +859,39 @@ async function bufferStart(chat) {
         if (messages <= 0 && tokens <= 0) return index;
     }
     return 0;
+}
+
+const bufferSet = () => Number(settings.arcVisibleBuffer) > 0 || Number(settings.arcBufferTokens) > 0;
+
+// Режим «всё выше буфера — в арку»: буфер здесь не откладывает закрытие, а
+// сам его вызывает. Недоразобранное выше буфера разбираем сразу, не дожидаясь
+// интервала, а заметки, целиком ушедшие за буфер, тут же сворачиваем в арку.
+// Если модель сама отметила развязку раньше, арки получится две — по сюжету.
+// Заметка, которая заходит в буфер хотя бы концом, ждёт: резать конспект
+// посередине нельзя, поэтому край буфера движется шагами по интервалу.
+// @returns {Promise<boolean>} собралась ли хоть одна арка
+async function rollBufferArcs(chat, state, epoch) {
+    if (!settings.arcFromBuffer || !bufferSet()) return false;
+    const current = () => epoch === chatEpoch && getContext()?.chat === chat;
+    for (let start = await bufferStart(chat); current();) {
+        const above = candidateIndices(chat, state).filter(index => index < start);
+        if (!above.length) break;
+        await analyzeBatch(chat, state, above.slice(0, settings.interval), epoch);
+    }
+    let formed = false;
+    // Конечный предел: каждая итерация закрывает хотя бы одну заметку.
+    for (let guard = state.pending.eventNotes.length; guard > 0 && current(); guard--) {
+        const start = await bufferStart(chat);
+        const notes = state.pending.eventNotes;
+        const last = notes.findLastIndex(note => Number.isInteger(note.range?.[1]) && note.range[1] < start);
+        if (last < 0) break;
+        notes[last].arcEnd = true;
+        state.pending.closeRequested = true;
+        if (!await finalizeArc(chat, state, epoch, { reload: false })) break;
+        formed = true;
+    }
+    if (formed) await reloadCurrentChat();
+    return formed;
 }
 
 // Сами арки в буфер не заходят, но ручная разметка и пересборка чата могут
@@ -884,7 +948,7 @@ async function consolidateArcs(chat, state, epoch) {
     return { arc: combined, mergeCount };
 }
 
-async function finalizeArc(chat, state, epoch, { reload = true, silent = false } = {}) {
+async function finalizeArc(chat, state, epoch, { reload = true, silent = false, force = false } = {}) {
     const notes = state.pending.eventNotes;
     // Арка кончается на первой помеченной заметке; всё, что позже, — уже
     // следующая. Заметки без пометки остались от версий до буфера: там арка
@@ -894,7 +958,8 @@ async function finalizeArc(chat, state, epoch, { reload = true, silent = false }
     const last = own.at(-1)?.range?.[1];
     if (!own.length || !Number.isInteger(last)) { state.pending.closeRequested = false; return null; }
     // Последнее сообщение арки ещё в буфере — ждём, просьба о закрытии остаётся.
-    if (last >= await bufferStart(chat)) {
+    // Ручная сборка не ждёт: сообщения в буфере и так останутся видимыми.
+    if (!force && last >= await bufferStart(chat)) {
         debugLog('info', 'arc', `Арка до #${last} ждёт выхода из буфера`);
         return null;
     }
@@ -1107,6 +1172,9 @@ async function processAvailable({ force = false } = {}) {
     processing = true;
     renderOverview();
     try {
+        // Выше буфера — первым делом: тогда обычные пачки ниже уже не цепляют
+        // сообщения за его краем.
+        if (await rollBufferArcs(chat, state, epoch)) return;
         if (state.pending.closeRequested) await finalizeArc(chat, state, epoch);
         while (epoch === chatEpoch && getContext()?.chat === chat) {
             const available = candidateIndices(chat, state);
@@ -1490,6 +1558,12 @@ function bindEvents() {
     $(document).on('click', '.mnema-arc-toggle', function () { void toggleArc(this.closest('.mnema-arc')?.dataset.arcId); });
     $(document).on('click', '#mnema_hide_arc_summaries', function () { settings.hideArcSummaries = !settings.hideArcSummaries; saveSettings(); syncSettingsUi(); });
     $(document).on('click', '[data-mnema-arc-regenerate]', function () { void regenerateArc(this.dataset.mnemaArcRegenerate); });
+    // Снятая галочка отступает на пакет назад: выбор всегда отрезок с начала.
+    $(document).on('change', '[data-mnema-note-pick]', function () {
+        const index = Number(this.dataset.mnemaNotePick);
+        pickPendingNotes(this.checked ? index : index - 1);
+    });
+    $(document).on('click', '#mnema_pending_arc', () => void closeArcAt(Number(document.getElementById('mnema_pending')?.dataset.picked ?? -1)));
     $(document).on('click', '.mnema-arc-fold', function () {
         const arcId = this.dataset.arcId;
         if (!arcId) return;
@@ -1510,6 +1584,12 @@ function bindEvents() {
     $(document).on('change', '#mnema_arc_max_tokens', function () { settings.arcMaxTokens = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_arc_visible_buffer', function () { settings.arcVisibleBuffer = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_arc_buffer_tokens', function () { settings.arcBufferTokens = this.value; saveSettings(); syncSettingsUi(); });
+    $(document).on('change', '#mnema_arc_from_buffer', function () {
+        settings.arcFromBuffer = this.checked;
+        saveSettings();
+        if (this.checked && !bufferSet()) notify('Задайте буфер в сообщениях или токенах — без него сворачивать нечего', 'info');
+        else if (this.checked && settings.enabled) void processAvailable();
+    });
     $(document).on('change', '#mnema_arc_limit', function () { settings.arcLimit = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_connection_mode', function () { settings.connectionMode = this.value === 'manual' ? 'manual' : 'profile'; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_profile', function () { settings.profileId = this.value; saveSettings(); });

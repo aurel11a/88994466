@@ -311,10 +311,12 @@ function renderHolidays(calendar, anchor) {
         // День рождения убирается из своего списка, а не отсюда: здесь он
         // только выведен из даты рождения.
         const remove = holiday.birthday ? ''
-            : `<button type="button" class="mnema-holiday-remove" data-holiday-id="${escapeHtml(holiday.id)}" title="${t('Убрать праздник — больше не предлагать')}" aria-label="${t('Убрать праздник')}"><i class="fa-solid fa-xmark"></i></button>`;
+            : `<button type="button" class="mnema-holiday-remove" data-mnema-edit="calendar" data-edit-id="${escapeHtml(holiday.id)}" title="${t('Редактировать праздник')}" aria-label="${t('Редактировать праздник')}"><i class="fa-solid fa-pen"></i></button>`
+            + `<button type="button" class="mnema-holiday-remove" data-holiday-id="${escapeHtml(holiday.id)}" title="${holiday.custom ? t('Удалить свой праздник') : t('Убрать праздник — больше не предлагать')}" aria-label="${t('Убрать праздник')}"><i class="fa-solid fa-xmark"></i></button>`;
+        const own = holiday.custom ? ` <span class="mnema-holiday-tag">${t(holiday.yearly ? 'свой · каждый год' : 'свой')}</span>` : '';
         return `<article class="mnema-holiday-item ${now ? 'now' : ''} ${holiday.birthday ? 'birthday' : ''} ${holiday.whose ? 'own' : ''}">
             <span class="mnema-calendar-item-icon"><i class="fa-solid ${holidayIcon(holiday)}"></i></span>
-            <div><strong>${escapeHtml(title)}</strong>${holiday.meaning ? `<small title="${escapeHtml(holiday.meaning)}">${escapeHtml(holiday.meaning)}</small>` : ''}</div>
+            <div><strong>${escapeHtml(title)}${own}</strong>${holiday.meaning ? `<small title="${escapeHtml(holiday.meaning)}">${escapeHtml(holiday.meaning)}</small>` : ''}</div>
             <span class="mnema-holiday-when"><time>${formatCalendarDate(date, date?.getFullYear() !== anchor.getFullYear())}${span}</time><em>${holidayWhen(entry)}</em></span>
             ${remove}
         </article>`;

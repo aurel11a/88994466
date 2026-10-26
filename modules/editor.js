@@ -2,11 +2,14 @@ import { SECRET_OWNERS, secretLimit, secretCount, sameSecret } from './secrets.j
 import { getContext } from '/scripts/extensions.js';
 import { arcMessageText } from './arc-summary.js';
 import { normalizeState } from './state.js';
+import { banHolidayTitle, HOLIDAY_ICON_WORDS } from './holidays.js';
 import { normalizeBirthday, syncCastBirthdays } from './people.js';
 import { escapeHtml, notify, resolveSurfaceColor } from './utils.js';
 
 const field = (key, label, type = 'text', options = null) => ({ key, label, type, options });
 // Статус секрета — в каком из трёх списков состояния он лежит.
+const HOLIDAY_TYPE_LABELS = [['folk', 'Народный'], ['state', 'Государственный'], ['religious', 'Церковный'], ['seasonal', 'Сезонный'], ['memorial', 'Памятный'], ['fast', 'Пост'], ['supernatural', 'Мистический']];
+const HOLIDAY_FIELDS = [field('title', 'Название'), field('date', 'Первый день', 'date'), field('days', 'Сколько дней длится', 'number'), field('yearly', 'Повтор', 'select', [['false', 'Только в этот год'], ['true', 'Каждый год']]), field('type', 'Род праздника', 'select', HOLIDAY_TYPE_LABELS), field('prep', 'За сколько дней готовятся (пусто — по роду)', 'number'), field('icon', 'Иконка', 'select', [['', 'Подобрать по названию'], ...HOLIDAY_ICON_WORDS.map(word => [word, word])]), field('meaning', 'Что за день и как его отмечают', 'textarea')];
 const SECRET_STATUSES = [['unrevealed', 'Не раскрыт'], ['revealed', 'Раскрыт между героями'], ['public', 'Раскрыт полностью']];
 const secretStatusLabel = status => (SECRET_STATUSES.find(([key]) => key === status) || SECRET_STATUSES[0])[1];
 const SECTIONS = {
@@ -19,7 +22,7 @@ const SECTIONS = {
         lists: [{ key: 'ladder', title: 'Ступени этой истории', fields: [field('title', 'Название ступени'), field('note', 'Что должно произойти', 'textarea')] }],
     },
     health: { title: 'Здоровье', fields: [field('satiety.value', 'Сытость, 0–100', 'percent'), field('satiety.label', 'Описание сытости'), field('energy.value', 'Энергия, 0–100', 'percent'), field('energy.label', 'Описание энергии'), field('mood.label', 'Настроение'), field('mood.tone', 'Тон настроения', 'select', [['', 'Не указан'], ['positive', 'Положительный'], ['neutral', 'Нейтральный'], ['negative', 'Отрицательный']])], lists: [{ key: 'injuries', title: 'Травмы и состояния', fields: [field('name', 'Название'), field('severity', 'Тяжесть', 'select', [['minor', 'Лёгкая'], ['moderate', 'Средняя'], ['severe', 'Тяжёлая']]), field('details', 'Симптомы, ограничения, лечение', 'textarea')] }] },
-    calendar: { title: 'Календарь', fields: [field('currentDate', 'Сюжетная дата', 'date')], lists: [{ key: 'plans', title: 'Планы', fields: [field('title', 'Название'), field('kind', 'Род записи', 'select', [['personal', 'Личный план героев'], ['world', 'Событие мира']]), field('date', 'Дата', 'date'), field('time', 'Время', 'time'), field('details', 'Подробности', 'textarea')] }, { key: 'birthdays', title: 'Дни рождения', fields: [field('person', 'Имя'), field('monthDay', 'Месяц-день, например 03-08'), field('note', 'Заметка', 'textarea')] }] },
+    calendar: { title: 'Календарь', fields: [field('currentDate', 'Сюжетная дата', 'date')], lists: [{ key: 'plans', title: 'Планы', fields: [field('title', 'Название'), field('kind', 'Род записи', 'select', [['personal', 'Личный план героев'], ['world', 'Событие мира']]), field('date', 'Дата', 'date'), field('time', 'Время', 'time'), field('details', 'Подробности', 'textarea')] }, { key: 'birthdays', title: 'Дни рождения', fields: [field('person', 'Имя'), field('monthDay', 'Месяц-день, например 03-08'), field('note', 'Заметка', 'textarea')] }, { key: 'holidays', title: 'Праздники', fields: HOLIDAY_FIELDS }] },
     cast: { title: 'Люди', lists: [{ key: 'entries', title: 'Люди истории', fields: [field('name', 'Имя (пусто — если история его ещё не назвала)'), field('group', 'Кто это', 'select', [['kin_user', 'Родня персоны'], ['kin_char', 'Родня персонажа'], ['kin_both', 'Общая семья'], ['friend', 'Друг'], ['acquaintance', 'Знакомый'], ['other', 'Другое']]), field('toUser', 'Кем приходится персоне'), field('toChar', 'Кем приходится персонажу'), field('role', 'Кто в мире'), field('birthday', 'День рождения, ДД.ММ или ДД.ММ.ГГГГ'), field('relUser', 'Ладит с персоной, −100…100', 'number'), field('howUser', 'Как — с персоной'), field('relChar', 'Ладит с персонажем, −100…100', 'number'), field('howChar', 'Как — с персонажем'), field('gone', 'В истории', 'select', [['false', 'Есть'], ['true', 'Ушёл из истории']])] }] },
     secrets: { title: 'Секреты', lists: [{ key: 'entries', title: 'Секреты', fields: [field('title', 'Название'), field('summary', 'Суть секрета', 'textarea'), field('knownBy', 'Кто знает'), field('hiddenFrom', 'От кого скрыт'), field('owner', 'Чей секрет', 'select', [['char', 'Персонажа'], ['user', 'Персоны'], ['world', 'Мира']]), field('status', 'Статус', 'select', SECRET_STATUSES)] }] },
     gallery: { title: 'Галерея', lists: ['memories', 'items'].map(key => ({ key, title: key === 'items' ? 'Предметы' : 'Воспоминания', fields: [field('title', 'Название'), field('summary', 'Факт для памяти', 'textarea'), field('detail', 'Личное воспоминание', 'textarea'), field('imagePrompt', 'Визуальный промпт', 'textarea'), field('aspectRatio', 'Пропорции'), field('imageUrl', 'Путь или URL изображения')] })) },
@@ -57,7 +60,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         const rows = (draft[list.key] || []).map((item, index) => {
             if (section === 'secrets' && (item.owner || 'char') !== owner) return '';
             const token = list.key + ':' + index;
-            const title = item.title || item.person || (section === 'cast' ? item.name || [item.toUser, item.toChar].filter(Boolean).join(' / ') || 'Новый человек' : '') || (section === 'pending' ? 'Конспект #' + (item.range?.[0] ?? index + 1) + '–' + (item.range?.[1] ?? index + 1) : list.key === 'plans' ? 'Новый план' : list.key === 'birthdays' ? 'Новый день рождения' : 'Новая запись');
+            const title = item.title || item.person || (section === 'cast' ? item.name || [item.toUser, item.toChar].filter(Boolean).join(' / ') || 'Новый человек' : '') || (section === 'pending' ? 'Конспект #' + (item.range?.[0] ?? index + 1) + '–' + (item.range?.[1] ?? index + 1) : list.key === 'plans' ? 'Новый план' : list.key === 'birthdays' ? 'Новый день рождения' : list.key === 'holidays' ? 'Новый праздник' : 'Новая запись');
             const preview = section === 'cast'
                 ? [item.toUser, item.toChar, item.birthday].filter(Boolean).join(' · ')
                 : section === 'calendar'
@@ -87,10 +90,13 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             const def = (list ? definition.lists.find(item => item.key === list).fields : definition.fields).find(item => item.key === input.dataset.editKey);
             let value = input.value.trim();
             if (def.type === 'number' || def.type === 'percent') value = value === '' ? null : Number(value);
-            if (def.key === 'indoor' || def.key === 'gone') value = value === '' ? null : value === 'true';
+            if (def.key === 'indoor' || def.key === 'gone' || def.key === 'yearly') value = value === '' ? null : value === 'true';
             if (def.type === 'date' && !value) value = null;
             set(list ? session.draft[list][Number(input.dataset.editIndex)] : session.draft, def.key, value);
         });
+    }
+    function newHoliday() {
+        return { id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, custom: true, days: 1, type: 'folk', yearly: false, date: session.state.calendar.currentDate || '' };
     }
     function select(section, target = {}) {
         const state = session.state;
@@ -105,6 +111,16 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             if (index >= 0) session.expanded.add(`entries:${index}`);
         }
         if (section === 'pending' && Number.isInteger(target.index)) session.expanded.add(`eventNotes:${target.index}`);
+        if (section === 'calendar' && target.id) {
+            const index = (session.draft.holidays || []).findIndex(item => item.id === target.id);
+            if (index >= 0) session.expanded.add(`holidays:${index}`);
+        }
+        // Кнопка «+» у списка открывает редактор сразу с новой пустой записью.
+        if (section === 'calendar' && target.add === 'holidays') {
+            session.expanded.add(`holidays:${session.draft.holidays.length}`);
+            session.draft.holidays.push(newHoliday());
+            session.dirty = true;
+        }
         render();
     }
     async function save(event) {
@@ -163,7 +179,17 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
                 }
                 if (!String(item[required] || '').trim()) return notify(`Заполните поле «${list.fields[0].label}» или удалите пустую запись`, 'error');
                 if (list.key === 'birthdays' && !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(item.monthDay || '')) return notify('День рождения: укажите месяц-день, например 03-08', 'error');
+                if (list.key === 'holidays' && !item.date) return notify('Праздник: укажите первый день', 'error');
             }
+        }
+        // Праздник, который поправили руками, становится своим: подбор его больше
+        // не перепишет. Удалённый подобранный запоминаем, чтобы не вернулся.
+        if (section === 'calendar') {
+            const before = new Map(state.calendar.holidays.map(holiday => [holiday.id, JSON.stringify(holiday)]));
+            value.holidays = value.holidays.map(holiday => (before.get(holiday.id) === JSON.stringify(holiday) ? holiday : { ...holiday, custom: true }));
+            const kept = new Set(value.holidays.map(holiday => holiday.id));
+            value.holidayBans = [...state.calendar.holidayBans];
+            for (const holiday of state.calendar.holidays) if (!kept.has(holiday.id) && !holiday.custom) banHolidayTitle(value, holiday.title);
         }
         const normalized = normalizeState({ ...structuredClone(state), [section]: value }, context.chat)[section];
         const before = state[section];
@@ -240,6 +266,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
                 const item = { id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` };
                 if (session.section === 'gallery') item.kind = key === 'items' ? 'item' : 'memory';
                 if (session.section === 'secrets') { item.owner = session.owner; item.status = 'unrevealed'; }
+                if (key === 'holidays') Object.assign(item, newHoliday(), { id: item.id });
                 session.expanded.add(`${key}:${session.draft[key].length}`);
                 session.draft[key].push(item); session.dirty = true; render();
             }
@@ -254,7 +281,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         }
         $(document).on('click', '[data-mnema-edit]', function (event) {
             event.stopPropagation();
-            open(this.dataset.mnemaEdit, { owner: this.dataset.editOwner, id: this.dataset.editId, index: this.dataset.editNote !== undefined ? Number(this.dataset.editNote) : undefined });
+            open(this.dataset.mnemaEdit, { owner: this.dataset.editOwner, id: this.dataset.editId, add: this.dataset.editAddItem, index: this.dataset.editNote !== undefined ? Number(this.dataset.editNote) : undefined });
         });
     }
     return { open, close, bindEvents };

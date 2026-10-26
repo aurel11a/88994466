@@ -38,15 +38,29 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
     // тайны персонажа не должны заодно раскрывать тайны мира.
     const peeking = new Set();
 
+    // Арка — непрерывный отрезок от начала текущей, поэтому выбор пакета N
+    // берёт и все пакеты до него: оставить ранние без арки значило бы порвать
+    // хронологию памяти.
+    function renderPendingPick(picked) {
+        $('#mnema_pending_arc').prop('hidden', picked < 0).prop('disabled', isProcessing())
+            .find('span').text(t('Собрать арку из {n}', { n: picked + 1 }));
+    }
+
     function renderOverview() {
         const state = getState({ create: false });
         const chat = getContext()?.chat || [];
         const notes = state?.pending?.eventNotes || [];
         const pendingIndices = state?.pending?.messageIndices || [];
         $('#mnema_pending_count').text(t('{n} сообщ. · {m} замет.', { n: pendingIndices.length, m: notes.length }));
+        // Выбор живёт на самом списке: он перерисовывается на каждое
+        // обновление, и отдельное состояние сбрасывалось бы под курсором.
+        const list = document.getElementById('mnema_pending');
+        const picked = Math.min(Number(list?.dataset.picked ?? -1), notes.length - 1);
+        if (list) list.dataset.picked = String(picked);
+        renderPendingPick(picked);
         $('#mnema_pending').html(notes.length ? notes.map((note, index) => `
-            <article class="mnema-note">
-                <div class="mnema-note-head"><small>${t('Пакет {n}', { n: index + 1 })} · #${note.range?.[0]}–#${note.range?.[1]}</small><span>${note.closeArc ? 'Завершить арку' : 'Арка продолжается'}</span><button type="button" class="mnema-section-edit" data-mnema-edit="pending" data-edit-note="${index}" title="Редактировать конспект" aria-label="Редактировать конспект"><i class="fa-solid fa-pen"></i></button></div>
+            <article class="mnema-note${index <= picked ? ' picked' : ''}">
+                <div class="mnema-note-head"><label class="mnema-note-pick" title="${t('Собрать арку до этого пакета включительно')}"><input type="checkbox" data-mnema-note-pick="${index}"${index <= picked ? ' checked' : ''}${isProcessing() ? ' disabled' : ''}><small>${t('Пакет {n}', { n: index + 1 })} · #${note.range?.[0]}–#${note.range?.[1]}</small></label><span>${note.closeArc ? 'Завершить арку' : 'Арка продолжается'}</span><button type="button" class="mnema-section-edit" data-mnema-edit="pending" data-edit-note="${index}" title="Редактировать конспект" aria-label="Редактировать конспект"><i class="fa-solid fa-pen"></i></button></div>
                 <p>${escapeHtml(note.summary)}</p>${note.arcReason ? `<em>${escapeHtml(note.arcReason)}</em>` : ''}
             </article>`).join('') : '<p class="mnema-empty">Новая арка ещё не накопила событий.</p>');
     
@@ -368,7 +382,8 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
             <div class="mnema-gallery-cover"><button class="mnema-gallery-toggle" type="button" aria-expanded="${Boolean(open)}" ${disabled}>
             ${loading ? `<span class="mnema-gallery-loading"><i class="fa-solid fa-spinner fa-spin"></i>${busy.phase === 'image' ? 'Создаю изображение…' : 'Вспоминаю…'}</span>` : entry.imageUrl ? `<img src="${escapeHtml(entry.imageUrl)}" alt="" loading="lazy">` : `<span class="mnema-gallery-placeholder"><i class="fa-solid ${kind === 'item' ? 'fa-gem' : 'fa-camera-retro'}"></i><small>${entry.detail ? 'Открыть' : 'Вспомнить'}</small></span>`}
             <span class="mnema-gallery-cover-title">${escapeHtml(entry.title)}<i class="fa-solid fa-chevron-${open ? 'up' : 'down'}"></i></span></button>
-            ${entry.imageUrl && open ? '<button type="button" class="mnema-gallery-view" title="Увеличить изображение" aria-label="Увеличить изображение"><i class="fa-solid fa-expand"></i></button>' : ''}</div>
+            ${entry.imageUrl && open ? '<button type="button" class="mnema-gallery-view" title="Увеличить изображение" aria-label="Увеличить изображение"><i class="fa-solid fa-expand"></i></button>' : ''}
+            ${open ? '' : `<button type="button" class="mnema-gallery-delete mnema-gallery-quick-delete" ${disabled} title="Удалить запись" aria-label="Удалить запись"><i class="fa-solid fa-trash-can"></i></button>`}</div>
             <div class="mnema-gallery-reveal" ${open ? '' : 'hidden'}>${detail ? `<div class="mnema-gallery-detail">${detail}</div>` : `<p>${escapeHtml(entry.summary || '')}</p>`}
             <div class="mnema-gallery-actions">${imagesAvailable && entry.imagePrompt ? `<button class="menu_button mnema-gallery-image-button" type="button" ${disabled}>${entry.imageUrl ? 'Обновить изображение' : 'Создать изображение'}</button>` : ''}<button class="menu_button mnema-gallery-redo" type="button" ${disabled}>${entry.detail ? 'Пересоздать полностью' : 'Вспомнить'}</button><button class="menu_button mnema-gallery-delete" type="button" ${disabled} title="Удалить запись" aria-label="Удалить запись"><i class="fa-solid fa-trash-can"></i></button></div></div>
         </article>`;
@@ -379,6 +394,16 @@ export function createRenderer({ getState, getSettings, isProcessing, candidateI
 
     return {
         getParticipantVisuals, renderOverview, renderGallery, renderRelationship,
+        pickPendingNotes: index => {
+            const list = document.getElementById('mnema_pending');
+            if (!list) return;
+            list.dataset.picked = String(index);
+            list.querySelectorAll('[data-mnema-note-pick]').forEach(box => {
+                box.checked = Number(box.dataset.mnemaNotePick) <= index;
+                box.closest('.mnema-note')?.classList.toggle('picked', box.checked);
+            });
+            renderPendingPick(index);
+        },
         // owner === null снимает спойлер со всех категорий сразу — это закрытие попапа.
         setSecretPeek: (owner, value) => {
             if (owner === null || owner === undefined) peeking.clear();

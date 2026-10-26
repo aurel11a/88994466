@@ -354,6 +354,9 @@ export function buildHolidayPrompt({ state, participants = {}, messages = [], ch
     const world = state?.world || {};
     const ahead = rebuild ? [] : upcomingHolidays(calendar).map(entry => `${entry.holiday.title} (${entry.holiday.date})`);
     const banned = [...new Set((calendar.holidayBans || []))];
+    // Свои праздники пересборка не стирает — модель должна о них знать, чтобы
+    // не продублировать под другим названием.
+    const custom = (calendar.holidays || []).filter(holiday => holiday.custom).map(holiday => `${holiday.title} (${holiday.date})`);
     const scene = [
         `Current story date: ${calendar.currentDate}`,
         world.location ? `Current place: ${world.location}` : '',
@@ -367,6 +370,7 @@ export function buildHolidayPrompt({ state, participants = {}, messages = [], ch
         `${easterHint(calendar.currentDate)} Compute every movable feast properly for that year and calendar.`.trim(),
         `Fields: date is the first day, YYYY-MM-DD in the same year reckoning as the current story date, year in four digits. days is how many days it really lasts. meaning is one sentence: what the day is and how it is kept in this era and place. type is one of: ${HOLIDAY_TYPES.join(', ')}. prep is how many days before it people start getting ready, 0 for a minor day. icon is one word from: ${HOLIDAY_ICON_WORDS.join(', ')}.`,
         banned.length ? `Never include these — the user removed them: ${banned.join(', ')}.` : '',
+        rebuild && custom.length ? `The user added these holidays themselves; they stay in the calendar as they are. Never repeat or rename them: ${custom.join(', ')}.` : '',
         'Holiday names in the language of the story, translated if the world of the story speaks another one.',
     ].filter(Boolean);
     return [
