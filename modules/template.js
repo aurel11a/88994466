@@ -312,6 +312,7 @@ export function popupHtml() {
                                 </div>
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_arc_from_buffer" type="checkbox"> <span><strong>Всё выше буфера — сразу в арку</strong><small>Сообщения, вышедшие за буфер, тут же сворачиваются в арку и скрываются, не дожидаясь развязки сюжета. Арка собирается шагами по «Проверять каждые N сообщений». Нужен буфер в сообщениях или токенах.</small></span></label>
                                 <p class="mnema-hint">Обычно арку закрывает модель, когда сюжет пришёл к развязке. Лимиты — страховка от бесконечной арки: как только накопленные сообщения превышают предел, Mnema закрывает её сама на ближайшем анализе. 0 отключает ограничение.</p>
+                                <label class="mnema-check mnema-glass-card"><input id="mnema_pin_story_date" type="checkbox"> <span><strong>Дата и время в последних сообщениях</strong><small>В запросе к основной модели каждое из трёх последних сообщений начинается со строки с сюжетной датой и временем, чтобы модель не меняла дату. Сам чат не меняется</small></span></label>
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_infoblock" type="checkbox"> <span><strong>Режим «инфоблок»</strong><small>Основная модель дописывает метку сцены, Mnema превращает её в плашку под сообщением и вырезает метку из контекста</small></span></label>
                             </div>
                             <div class="mnema-settings-section">

@@ -41,6 +41,7 @@ import { createGallerySettings } from './modules/gallery-settings.js';
 import { initializeGallerySettings } from './modules/gallery-data.js';
 import { candidateIndices, participantContext, prepareRebuiltChat, validateManualArcs, wholeChatIndices } from './modules/analysis.js';
 import { setInfoblockView } from './modules/infoblock.js';
+import { datePinInstruction, stampChatCompletion, stampTextPrompt } from './modules/datepin.js';
 import { applySceneToState, buildInfoblock, hasSceneTag, infoblockInstruction, lastCharacterMessageIndex, parseSceneTag, readStoredScene, removeInfoblocks, renderInfoblock, sceneTagSource, setTrailFocus, storeScene, stripSceneTagFromMessage } from './modules/infoblock.js';
 import { clearDebugLog, debugLog, downloadDebugReport, installDebugCapture, onDebugChange, renderDebugLog } from './modules/debug-log.js';
 import { applyHolidayUpdates, banHoliday, holidaysNeeded } from './modules/holidays.js';
@@ -269,6 +270,7 @@ function syncSettingsUi() {
     }).find('i').attr('class', `fa-solid ${settings.hideArcSummaries ? 'fa-comment-slash' : 'fa-comment'}`);
     $('#mnema_collect_gallery').prop('checked', settings.collectGallery);
     $('#mnema_infoblock').prop('checked', settings.infoblock);
+    $('#mnema_pin_story_date').prop('checked', settings.pinStoryDate !== false);
     $(`[name="mnema_infoblock_theme"][value="${infoblockTheme(settings.infoblockTheme)}"]`).prop('checked', true);
     gallerySettings.sync();
     refreshProfileOptions();
@@ -1025,6 +1027,29 @@ async function finalizeArc(chat, state, epoch, { reload = true, silent = false, 
     return arc;
 }
 
+function datePinActive() {
+    return Boolean(settings.enabled && settings.pinStoryDate !== false);
+}
+
+// Правка идёт только в копии запроса, которую ST отдаёт расширениям перед
+// отправкой: сообщения в чате и в файле остаются как были.
+function stampPrompt(data, text) {
+    if (!datePinActive()) return;
+    try {
+        const state = getState({ create: false });
+        const chat = getContext()?.chat;
+        if (!state || !chat) return;
+        if (text) {
+            if (typeof data?.prompt === 'string') data.prompt = stampTextPrompt(data.prompt, chat, state, settings);
+        } else {
+            const found = stampChatCompletion(data?.chat, chat, state, settings);
+            if (!found && !data?.dryRun) debugLog('warn', 'datepin', 'Не нашла последние сообщения в запросе: дата не проставлена');
+        }
+    } catch (error) {
+        console.error('[Mnema] Date pin failed:', error);
+    }
+}
+
 function updateArcInjection() {
     const chat = getContext()?.chat || [];
     // Legacy fallback only. New arc summaries are narrator messages in their exact
@@ -1043,7 +1068,7 @@ function updateArcInjection() {
     // сообщения пользователя, иначе модель про метку забывает.
     setExtensionPrompt(
         INFOBLOCK_PROMPT_KEY,
-        [narrativeContext, settings.enabled && settings.infoblock ? infoblockInstruction(settings) : ''].filter(Boolean).join('\n\n'),
+        [narrativeContext, datePinActive() ? datePinInstruction() : '', settings.enabled && settings.infoblock ? infoblockInstruction(settings) : ''].filter(Boolean).join('\n\n'),
         extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM,
     );
 }
@@ -1642,6 +1667,11 @@ function bindEvents() {
         saveSettings();
         if (settings.infoblock) decorateInfoblocks();
     });
+    $(document).on('change', '#mnema_pin_story_date', function () {
+        settings.pinStoryDate = this.checked;
+        saveSettings();
+        updateArcInjection();
+    });
     $(document).on('change', '#mnema_infoblock', function () {
         settings.infoblock = this.checked;
         saveSettings();
@@ -1820,6 +1850,8 @@ function initialize() {
         updateArcInjection(); renderOverview();
     });
     eventSource.on(event_types.GENERATION_STARTED, updateArcInjection);
+    if (event_types.CHAT_COMPLETION_PROMPT_READY) eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, data => stampPrompt(data, false));
+    if (event_types.GENERATE_AFTER_COMBINING_PROMPTS) eventSource.on(event_types.GENERATE_AFTER_COMBINING_PROMPTS, data => stampPrompt(data, true));
     console.log('[Mnema] initialized');
 }
 

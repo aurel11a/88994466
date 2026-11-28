@@ -61,6 +61,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     galleryContext: 12,
     infoblock: false,
     infoblockTheme: 'glass',
+    // Дата и время в начале последних сообщений запроса: держат модель за дату.
+    pinStoryDate: true,
 });
 
 export const RELATIONSHIP_METRICS = Object.freeze([

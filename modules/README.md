@@ -6,6 +6,7 @@
 - `template.js` — popup and sendbar menu markup.
 - `calendar.js` — story-date parsing, calendar updates and calendar rendering.
 - `prompts.js` — sparse model output contract, analysis/arc prompts, enabled-state projection and readable hidden memory.
+- `datepin.js` — prepends a `[Story date and time: …]` header to the last three messages in the outgoing prompt only (chat-completion and text-completion events); the chat itself is never modified.
 - `state.js` — chat metadata persistence, normalization and sparse section updates.
 - `analysis.js` — participant profiles, message selection, manual arc validation and rebuilding helpers.
 - `model-api.js` — Connection Manager and manual Extra API transport.

@@ -418,6 +418,8 @@ const EN = {
     'Максимум токенов в арке': 'Max tokens per arc',
     '0 — без предела': '0 — no limit',
     'Обычно арку закрывает модель, когда сюжет пришёл к развязке. Лимиты — страховка от бесконечной арки: как только накопленные сообщения превышают предел, Mnema закрывает её сама на ближайшем анализе. 0 отключает ограничение.': 'Normally the model closes an arc when the story reaches a resolution. These limits are a safety net against an endless arc: once the accumulated messages exceed the limit, Mnema closes it itself on the next analysis. 0 disables the limit.',
+    'Дата и время в последних сообщениях': 'Date and time in the latest messages',
+    'В запросе к основной модели каждое из трёх последних сообщений начинается со строки с сюжетной датой и временем, чтобы модель не меняла дату. Сам чат не меняется': 'In the request to the main model, each of the last three messages starts with a line holding the story date and time, so the model does not drift off the date. The chat itself is not changed',
     'Режим «инфоблок»': 'Info block mode',
     'Основная модель дописывает метку сцены, Mnema превращает её в плашку под сообщением и вырезает метку из контекста': 'The main model appends a scene tag, Mnema turns it into a panel under the message and strips the tag from the context',
     'Разделы': 'Sections',
