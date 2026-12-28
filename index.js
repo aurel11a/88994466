@@ -57,7 +57,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.8.3';
+const MNEMA_VERSION = '0.8.4';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -80,7 +80,7 @@ const { getParticipantVisuals, renderGallery, renderOverview: renderOverviewBase
     getGalleryStatus: () => gallery?.status() || { expanded: new Set() },
 });
 galleryImages = createGalleryImages();
-gallery = createGalleryController({ getState, getSettings: () => settings, images: galleryImages, renderGallery: state => { renderGallery(state); decorateInfoblocks(); }, onChanged: updateArcInjection, isProcessing: () => processing || Boolean(focus.status().busy) });
+gallery = createGalleryController({ getState, getSettings: () => settings, images: galleryImages, renderGallery: state => { renderGallery(state); decorateInfoblocks(); renderRetryControls(); }, onChanged: () => { updateArcInjection(); renderRetryControls(); }, isProcessing: () => processing || Boolean(focus.status().busy) });
 gallerySettings = createGallerySettings({ getSettings: () => settings, saveSettings, onChanged: () => renderGallery(getState({ create: false })) });
 // Фокусная генерация раздела: секреты и планы по отдельной кнопке, без общего
 // анализа. Перерисовываем всё, чего она касается, — попап и плашку в чате.
@@ -115,6 +115,7 @@ function loadSettings() {
     settings = extension_settings[EXTENSION_KEY];
     delete settings.temperature;
     settings.statusPlacement = statusPlacement(settings.statusPlacement);
+    settings.statusBarEnabled = settings.statusBarEnabled !== false;
     settings.infoblockTheme = infoblockTheme(settings.infoblockTheme);
     setWorldHolidays(settings.trackHolidays);
     initializeGallerySettings(settings);
@@ -124,6 +125,7 @@ function loadSettings() {
 function saveSettings() {
     settings.interval = Math.max(1, Math.min(100, Math.floor(Number(settings.interval) || DEFAULT_SETTINGS.interval)));
     settings.statusPlacement = statusPlacement(settings.statusPlacement);
+    settings.statusBarEnabled = settings.statusBarEnabled !== false;
     settings.arcMaxMessages = Math.max(0, Math.min(500, Math.round(Number(settings.arcMaxMessages) || 0)));
     settings.arcMaxTokens = Math.max(0, Math.min(200000, Math.round(Number(settings.arcMaxTokens) || 0)));
     settings.arcVisibleBuffer = Math.max(0, Math.min(200, Math.round(Number(settings.arcVisibleBuffer) || 0)));
@@ -244,7 +246,8 @@ function updateSectionVisibility() {
 function syncSettingsUi() {
     $('#mnema_enabled').prop('checked', settings.enabled);
     $('#mnema_interval').val(settings.interval);
-    $('#mnema_status_placement').val(statusPlacement(settings.statusPlacement));
+    $('#mnema_status_enabled').prop('checked', settings.statusBarEnabled !== false);
+    $('#mnema_status_placement').val(statusPlacement(settings.statusPlacement)).prop('disabled', settings.statusBarEnabled === false);
     $('#mnema_arc_max_messages').val(settings.arcMaxMessages || '');
     $('#mnema_arc_max_tokens').val(settings.arcMaxTokens || '');
     $('#mnema_arc_visible_buffer').val(settings.arcVisibleBuffer || '');
@@ -305,24 +308,35 @@ function validFailedInterval(chat, state) {
     return target;
 }
 
-function mountIntervalPill() {
-    // Staying inside the chat column avoids covering ST's fixed top toolbar,
-    // settings drawers or mobile safe area. Reposition the same node, not a clone.
+function mountIntervalBar() {
+    // The disabled status bar is removed entirely. This does not disable Mnema
+    // or discard a failed interval; its full retry action stays in the popup.
+    let host = document.getElementById('mnema_interval_status');
+    if (settings.statusBarEnabled === false) {
+        host?.remove();
+        return null;
+    }
     const chat = document.getElementById('chat');
     const form = document.getElementById('send_form');
     const placement = statusPlacement(settings.statusPlacement);
-    const anchor = (placement === 'top' ? chat : form) || form || chat;
-    if (!anchor) return null;
-    let host = document.getElementById('mnema_interval_status');
+    const top = placement === 'top' ? Boolean(chat) : !form && Boolean(chat);
+    if (!chat && !form) return null;
     if (!host) {
         host = document.createElement('div');
         host.id = 'mnema_interval_status';
         host.className = 'mnema-interval-host';
         host.hidden = true;
-        host.innerHTML = '<div class="mnema-interval-pill"><span class="mnema-interval-dot" aria-hidden="true"></span><span class="mnema-interval-label" role="status" aria-live="polite"></span><span class="mnema-interval-error" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span></span></span><button type="button" class="mnema-interval-restart" data-mnema-pill-action><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div>';
+        host.innerHTML = '<div class="mnema-interval-main"><span class="mnema-interval-dot" aria-hidden="true"></span><span class="mnema-interval-label" role="status" aria-live="polite"></span></div><div class="mnema-interval-actions"><span class="mnema-interval-error" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span></span></span><button type="button" class="mnema-interval-restart" data-mnema-pill-action><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div>';
     }
-    if (host.parentNode !== anchor.parentNode || host.nextElementSibling !== anchor) anchor.before(host);
-    host.dataset.placement = anchor === chat ? 'top' : 'composer';
+    // Top = contiguous row above the chat; composer = first full-width row
+    // INSIDE the composer border. No floating positioning or transparent spacer.
+    if (top) {
+        if (host.parentNode !== chat.parentNode || host.nextElementSibling !== chat) chat.before(host);
+    } else if (host.parentNode !== form || host !== form.firstElementChild) {
+        form.prepend(host);
+    }
+    host.dataset.placement = top ? 'top' : 'composer';
+    host.style.setProperty('--mnema-status-surface', resolveSurfaceColor(getComputedStyle(document.body)));
     return host;
 }
 
@@ -330,7 +344,7 @@ function renderRetryControls() {
     const chat = getContext()?.chat || [];
     const state = getState({ create: false });
     const target = validFailedInterval(chat, state);
-    const host = mountIntervalPill();
+    const host = mountIntervalBar();
     const busy = isGenerating() || Boolean(gallery.status().busy) || Boolean(focus.status().busy);
     const status = intervalStatus({
         interval: settings.interval,
@@ -342,10 +356,11 @@ function renderRetryControls() {
         host.dataset.mode = status.mode;
         const label = host.querySelector('.mnema-interval-label');
         const text = status.mode === 'working' ? t('Анализ…')
-            : status.mode === 'off' ? t('Mnema выключена')
-            : status.mode === 'ready' ? t('Интервал готов')
-            : t('До интервала: {n}', { n: status.remaining });
-        if (label.textContent !== text) label.textContent = text;
+            : status.mode === 'off' ? t('Пауза')
+            : status.mode === 'ready' ? t('Готово к анализу')
+            : t('Ещё {n}', { n: status.remaining });
+        const labelText = 'Mnema · ' + text;
+        if (label.textContent !== labelText) label.textContent = labelText;
         label.title = settings.arcFromBuffer && bufferSet() ? t('До обычного интервала; буфер может запустить анализ раньше') : t('До следующей проверки: {n}', { n: status.remaining });
         const error = host.querySelector('.mnema-interval-error');
         error.hidden = !target;
@@ -1852,6 +1867,7 @@ function bindEvents() {
     });
     $(document).on('change', '#mnema_enabled', function () { settings.enabled = this.checked; saveSettings(); renderOverview(); });
     $(document).on('change', '#mnema_interval', function () { settings.interval = this.value; saveSettings(); syncSettingsUi(); renderOverview(); });
+    $(document).on('change', '#mnema_status_enabled', function () { settings.statusBarEnabled = this.checked; saveSettings(); syncSettingsUi(); renderRetryControls(); });
     $(document).on('change', '#mnema_status_placement', function () { settings.statusPlacement = statusPlacement(this.value); saveSettings(); renderRetryControls(); });
     $(document).on('change', '#mnema_arc_max_messages', function () { settings.arcMaxMessages = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_arc_max_tokens', function () { settings.arcMaxTokens = this.value; saveSettings(); syncSettingsUi(); });

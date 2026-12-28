@@ -306,9 +306,10 @@ export function popupHtml() {
                             <div class="mnema-settings-section">
                                 <h4>Расширение</h4>
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_enabled" type="checkbox"> <span><strong>Mnema включена</strong><small>Выключение просто останавливает анализ — попап и настройки остаются доступны</small></span></label>
+                                <label class="mnema-check mnema-glass-card"><input id="mnema_status_enabled" type="checkbox"> <span><strong>Показывать статус-бар Mnema</strong><small>Счётчик интервала и повтор анализа. Скрытие не отключает память.</small></span></label>
                                 <div class="mnema-field-row">
                                     <label class="mnema-field">Проверять каждые N сообщений<input id="mnema_interval" class="text_pole" type="number" min="1" max="100"></label>
-                                    <label class="mnema-field">Положение индикатора Mnema<select id="mnema_status_placement" class="text_pole"><option value="composer">Над полем ввода</option><option value="top">Под верхней панелью</option></select></label>
+                                    <label class="mnema-field">Положение статус-бара<select id="mnema_status_placement" class="text_pole"><option value="composer">Над полем ввода</option><option value="top">Под верхней панелью</option></select></label>
                                     <label class="mnema-field">Максимум сообщений в арке<input id="mnema_arc_max_messages" class="text_pole" type="number" min="0" max="500" placeholder="0 — без предела"></label>
                                     <label class="mnema-field">Максимум токенов в арке<input id="mnema_arc_max_tokens" class="text_pole" type="number" min="0" max="200000" step="500" placeholder="0 — без предела"></label>
                                     <label class="mnema-field">Буфер в сообщениях<input id="mnema_arc_visible_buffer" class="text_pole" type="number" min="0" max="200" placeholder="0 — без буфера"><small>Последние сообщения не попадают в арку и не скрываются: конспекты по ним пишутся, а арка закрывается, только когда её конец уйдёт старше буфера</small></label>
