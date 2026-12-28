@@ -85,20 +85,26 @@ async function sendModelRequest(messages, settings, maxTokens) {
     const url = normalizeApiUrl(settings.apiUrl);
     if (!url || !settings.model.trim()) throw new Error('Укажите API URL и модель');
     let response;
-    try {
-        response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...authHeaders(settings) },
-            body: JSON.stringify({ model: settings.model.trim(), messages, max_tokens: maxTokens, stream: false }),
-        });
-    } catch (error) {
-        if (error instanceof TypeError) throw new Error('Не удалось обратиться к Extra API. Проверьте адрес и настройки CORS');
-        throw error;
+   try {
+    const body = {
+        model: settings.model.trim(),
+        messages,
+        stream: false,
+    };
+
+    if (Number.isFinite(maxTokens) && maxTokens > 0) {
+        body.max_tokens = maxTokens;
     }
-    if (!response.ok) {
-        const details = await response.text().catch(() => '');
-        throw new Error(`Extra API: HTTP ${response.status}${details ? ` — ${details.slice(0, 180)}` : ''}`);
-    }
+
+    response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders(settings) },
+        body: JSON.stringify(body),
+    });
+} catch (error) {
+    if (error instanceof TypeError) throw new Error('Не удалось обратиться к Extra API. Проверьте адрес и настройки CORS');
+    throw error;
+}
     const data = await response.json();
     const text = extractText(data?.choices?.[0]?.message) || extractText(data?.choices?.[0]) || data?.output_text || '';
     if (!String(text).trim()) throw new Error('Extra API вернул пустой ответ');
