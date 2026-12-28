@@ -1,3 +1,4 @@
+import { normalizeFacts } from './important-facts.js';
 import { sameSecret, secretSlots, secretKey } from './secrets.js';
 import { getContext } from '/scripts/extensions.js';
 import { getCurrentChatId } from '/script.js';
@@ -21,6 +22,8 @@ export function createState(chat) {
         processedThrough: -1,
         pending: { messageIndices: [], eventNotes: [], closeRequested: false },
         arcs: [],
+        importantFacts: normalizeFacts(null),
+        importantFactsAt: null,
         secrets: { revealed: [], unrevealed: [], public: [] },
         calendar: { currentDate: null, sourceMessageIndex: null, viewOffsetWeeks: 0, birthdays: [], plans: [], era: '', holidays: [], holidayBans: [], holidaysCheckedFor: null },
         health: { satiety: null, energy: null, mood: null, injuries: [] },
@@ -44,6 +47,8 @@ export function normalizeState(state, chat) {
     state.pending.eventNotes = Array.isArray(state.pending.eventNotes) ? state.pending.eventNotes : [];
     state.pending.closeRequested = Boolean(state.pending.closeRequested);
     state.arcs = Array.isArray(state.arcs) ? state.arcs : [];
+    state.importantFacts = normalizeFacts(state.importantFacts);
+    state.importantFactsAt = Number.isInteger(state.importantFactsAt) ? state.importantFactsAt : null;
     state.secrets ??= {};
     state.secrets.revealed = (Array.isArray(state.secrets.revealed) ? state.secrets.revealed : []).map(normalizeSecretEntry).filter(Boolean);
     state.secrets.unrevealed = (Array.isArray(state.secrets.unrevealed) ? state.secrets.unrevealed : []).map(normalizeSecretEntry).filter(Boolean);
@@ -103,6 +108,8 @@ function lightGallery(entries) {
 export function createSnapshot(state) {
     return {
         processedThrough: state.processedThrough,
+        importantFacts: normalizeFacts(state.importantFacts),
+        importantFactsAt: state.importantFactsAt,
         pending: structuredClone(state.pending),
         world: structuredClone(state.world),
         health: structuredClone(state.health),
@@ -161,6 +168,8 @@ function applySnapshot(state, snapshot, chat) {
     });
     state.processedThrough = Math.min(Number(snapshot.processedThrough ?? -1), chat.length - 1);
     state.pending = structuredClone(snapshot.pending);
+    state.importantFacts = normalizeFacts(snapshot.importantFacts);
+    state.importantFactsAt = snapshot.importantFactsAt ?? null;
     state.world = structuredClone(snapshot.world);
     state.world.timeOfDay = timeOfDayFromClock(state.world.clock);
     state.health = structuredClone(snapshot.health);
@@ -187,10 +196,29 @@ function applySnapshot(state, snapshot, chat) {
  * @returns {'snapshot'|'pruned'|null} что именно пришлось сделать
  */
 export function reconcileStateWithChat(state, chat) {
-    if (!stateAheadOfChat(state, chat)) return null;
+    const otherAhead = stateAheadOfChat(state, chat);
+    const factsAhead = Number.isInteger(state.importantFactsAt) && state.importantFactsAt >= chat.length;
+    if (!otherAhead && !factsAhead) return null;
     const limit = chat.length;
     const found = findSnapshot(chat);
-    if (found) applySnapshot(state, found.snapshot, chat);
+    if (otherAhead && found) applySnapshot(state, found.snapshot, chat);
+    // Compare the surviving interval snapshot with manual checkpoints. Only the
+    // fact ledger is rewound if the regular analysis cursor is still valid.
+    if (otherAhead || factsAhead) {
+        let saved = found?.snapshot?.importantFacts;
+        let at = found?.snapshot?.importantFactsAt ?? -1;
+        for (let index = chat.length - 1; index >= 0; index--) {
+            const checkpoint = chat[index]?.extra?.mnema_facts_checkpoint;
+            if (checkpoint && Number.isInteger(checkpoint.at) && checkpoint.at < limit && checkpoint.at >= at) {
+                saved = checkpoint.value;
+                at = checkpoint.at;
+                break;
+            }
+        }
+        state.importantFacts = normalizeFacts(saved);
+        state.importantFactsAt = at >= 0 ? at : null;
+    }
+    if (!otherAhead) return found ? 'snapshot' : 'pruned';
     state.arcs = state.arcs.filter(arc => !(arc.messageIndices || []).some(index => index >= limit) && !(arc.range || []).some(index => index >= limit));
     state.pending.messageIndices = state.pending.messageIndices.filter(index => index < limit);
     state.pending.eventNotes = state.pending.eventNotes.filter(note => !(note.range || []).some(index => index >= limit));

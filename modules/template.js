@@ -31,6 +31,7 @@ export function popupHtml() {
                         <div class="mnema-sidebar-label">Основное</div>
                         <button class="mnema-tab-btn active" data-mnema-tab="overview" title="Общая сводка"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-gauge"></i><span class="mnema-tab-label">Сводка</span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="memories" title="Воспоминания"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-brain"></i><span class="mnema-tab-label">Воспоминания</span><span id="mnema_pending_badge" class="mnema-tab-badge" hidden></span></button>
+                        <button class="mnema-tab-btn" data-mnema-tab="facts" title="Важное"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-bookmark"></i><span class="mnema-tab-label">Важное</span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="gallery" title="Галерея"><span class="mnema-tab-ornament">✦</span><i class="fa-regular fa-images"></i><span class="mnema-tab-label">Галерея</span><span id="mnema_gallery_badge" class="mnema-tab-badge" hidden></span></button>
                         <button class="mnema-tab-btn" data-mnema-tab="secrets" title="Секреты"><span class="mnema-tab-ornament">✦</span><i class="fa-solid fa-key"></i><span class="mnema-tab-label">Секреты</span></button>
                         <div class="mnema-sidebar-label">Статус</div>
@@ -115,6 +116,27 @@ export function popupHtml() {
                             <p class="mnema-hint">Отметьте пакет, чтобы закрыть арку на нём, не дожидаясь решения модели: в неё войдут все пакеты с первого по отмеченный.</p>
                             <div id="mnema_pending" data-picked="-1"></div>
                             <button id="mnema_pending_arc" class="menu_button mnema-pending-arc" type="button" hidden><i class="fa-solid fa-box-archive"></i> <span>Собрать арку</span></button>
+                        </section>
+                        <section class="mnema-tab-panel" data-mnema-panel="facts">
+                            <div class="mnema-tab-title"><span>✦</span> Важное</div>
+                            <p class="mnema-hint">Факты, которые остаются в памяти после закрытия и объединения арок. Проверяются при каждом анализе интервала.</p>
+                            <div class="mnema-facts-actions">
+                                <button id="mnema_fact_add" class="menu_button" type="button"><i class="fa-solid fa-plus"></i> <span>Добавить факт</span></button>
+                                <button id="mnema_fact_scan" class="menu_button" type="button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Из прошлых сводок</span></button>
+                                <button id="mnema_fact_stop" class="menu_button" type="button" hidden>Отмена</button>
+                            </div>
+                            <p id="mnema_fact_progress" class="mnema-hint" role="status"></p>
+                            <div id="mnema_fact_editor" class="mnema-glass-card mnema-fact-editor" hidden>
+                                <label for="mnema_fact_text">Важный факт</label>
+                                <textarea id="mnema_fact_text" rows="3" maxlength="400"></textarea>
+                                <p class="mnema-hint">Ручные правки защищены от модели. Замок можно снять.</p>
+                                <div class="mnema-facts-actions">
+                                    <button id="mnema_fact_save" class="menu_button" type="button">Сохранить</button>
+                                    <button id="mnema_fact_cancel" class="menu_button" type="button">Отмена</button>
+                                </div>
+                            </div>
+                            <div id="mnema_fact_count" class="mnema-hint"></div>
+                            <div id="mnema_fact_list" class="mnema-facts-list"></div>
                         </section>
                         <section class="mnema-tab-panel" data-mnema-panel="gallery">
                             <div class="mnema-tab-title"><span>✦</span> Галерея</div>
@@ -324,6 +346,7 @@ export function popupHtml() {
                             <div class="mnema-settings-section">
                                 <button id="mnema_sections_toggle" type="button" class="mnema-section-disclosure" data-mnema-disclosure="mnema_sections_body" aria-expanded="false" aria-controls="mnema_sections_body"><span>Разделы</span><i class="fa-solid fa-chevron-down"></i></button>
                                 <div id="mnema_sections_body" class="mnema-toggle-grid mnema-disclosure-body" hidden>
+                                    <label class="mnema-check mnema-glass-card"><input id="mnema_track_facts" type="checkbox"> <span><strong>Важное</strong><small>Сохранять долгосрочные факты и передавать их модели</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_relationships" type="checkbox"> <span><strong>Отношения</strong><small>Обновлять стадию и шкалы для {{char}} и {{user}}</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_calendar" type="checkbox"> <span><strong>Календарь</strong><small>Отслеживать сюжетную дату, дни рождения и планы</small></span></label>
                                     <label class="mnema-check mnema-glass-card"><input id="mnema_track_people" type="checkbox"> <span><strong>Люди</strong><small>Перепись людей истории: родня, друзья, дни рождения, отношения с героями</small></span></label>

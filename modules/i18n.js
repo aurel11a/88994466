@@ -4,6 +4,25 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 // источник) нам не подходит: держим свой словарь RU→EN. Русская локаль отдаёт
 // строки как есть, любая другая — перевод.
 const EN = {
+    'Важное': 'Important facts',
+    'Факты, которые остаются в памяти после закрытия и объединения арок. Проверяются при каждом анализе интервала.': 'Facts that remain in memory after arcs close or merge. Checked during every interval analysis.',
+    'Добавить факт': 'Add fact',
+    'Из прошлых сводок': 'From past summaries',
+    'Важный факт': 'Important fact',
+    'Ручные правки защищены от модели. Замок можно снять.': 'Manual edits are protected from the model. You can unlock them.',
+    'Сохранять долгосрочные факты и передавать их модели': 'Save long-term facts and include them in the model context',
+    'Важных фактов пока нет.': 'No important facts yet.',
+    'Факты: {n}/{max} · память: {bytes}/{limit} Б': 'Facts: {n}/{max} · memory: {bytes}/{limit} B',
+    'Защитить от изменений': 'Protect from changes',
+    'Разрешить обновления модели': 'Allow model updates',
+    'Удалить важный факт?': 'Delete this important fact?',
+    'Факт пуст, повторяется, слишком длинный или память заполнена.': 'Fact is empty, duplicated, too long, or memory is full.',
+    'Нет прошлых сводок для проверки.': 'No past summaries to check.',
+    'Проверяю сводки: {n}/{max}': 'Checking summaries: {n}/{max}',
+    'Важные факты обновлены': 'Important facts updated',
+    'Проверка отменена, факты не изменены': 'Scan canceled; facts unchanged',
+    'Факты не сохранены: чат или память изменились.': 'Facts not saved: chat or memory changed.',
+
     "Оформление инфоблока": "Infoblock appearance",
     "Компактный": "Compact",
     "Привычная плашка · нейтральные тона": "Familiar layout · neutral tones",
@@ -702,6 +721,7 @@ function translateElement(element) {
 }
 
 function translateTextNode(node) {
+    if (node.parentElement?.closest('[data-mnema-story-text]')) return;
     const text = node.textContent;
     const trimmed = text.trim();
     const translated = trimmed && EN[trimmed];

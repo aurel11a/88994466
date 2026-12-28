@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     apiKey: '',
     model: '',
     trackRelationships: true,
+    trackImportantFacts: true,
     trackCalendar: true,
     trackPeople: true,
     // Рамки персонажа: что он знает, чего не знает и чего не сделает.
