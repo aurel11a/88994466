@@ -1,3 +1,4 @@
+import { factView, FACT_RULES, FACT_SCHEMA } from './important-facts.js';
 import { compactJson, recentStoryJson, boundedLines, clipText } from './request-budget.js';
 import { secretRules } from './secrets.js';
 import { galleryEnabled } from './gallery-data.js';
@@ -202,6 +203,10 @@ export function buildAnalysisPrompt({ state, settings, characterName, userName, 
         schema.world_update = { location: 'Place name', location_description: 'Complete established description of this place', char_outfit: 'Current main character clothing and its condition', user_outfit: 'Current user character clothing and its condition', indoor: true, clock: '21:40', weather: 'Weather', temperature: 20 };
         instructions.push('Time, location and clothing: compare against Previous state before updating. clock is story time in 24-hour HH:MM, never real-world time. Whenever location changes, include its full established description in the same world_update: layout, atmosphere, lighting, notable objects and relevant physical details. Do not carry over the old location description or invent missing facts. At the same location, omit unchanged details. Track both characters\' current clothing, accessories and condition; preserve them unless the story establishes a change. Temperature is Celsius. Time-of-day labels are computed by the extension from clock; do not return time_of_day. Return clock whenever the interval gives any anchor for them at all: a stated time, a named part of the day, a meal, a shift, a journey, or plain progression from the previous clock — an approximate story time is far more useful here than no time.');
     }
+    if (sections && settings.trackImportantFacts) {
+        schema.important_facts = FACT_SCHEMA;
+        instructions.push(FACT_RULES);
+    }
     if (sections && settings.trackCalendar) {
         schema.calendar_updates = { current_date: 'YYYY-MM-DD', birthdays: [{ person: 'Name', date: 'MM-DD', note: 'Detail' }], plans: [{ title: 'Stable title', date: 'YYYY-MM-DD', time: 'HH:mm', details: 'Commitment', kind: 'personal', status: 'active' }] };
         instructions.push('Calendar: first establish current_date (YYYY-MM-DD), especially on the first scan. The year is the story\'s own year, whatever it is — 874, 1151, 1890 or 2310 are all valid; write it with four digits (0874). A world with its own reckoning is mapped onto ordinary months and days, keeping its own year number. Check the participant cards and scenario for the starting date, then advance it only by established story progression; the latest story evidence takes precedence. If a date is missing, actively look for anchors rather than silently skipping it. Never substitute the real-world date or invent an unsupported year/month/day. Resolve today, tomorrow, in two days and named weekdays relative to the story date at the time the plan was made, not the final date of a long scan. Include a date on every plan whose date is stated or calculable, and update existing undated plans by their exact title when an anchor becomes available. Unknown time does not justify omitting a known date. Calendar: explicit birthdays and plans only. A birthday of either protagonist stated in the participant profiles or the story is recorded under that protagonist\'s name exactly as the profile gives it; birthdays are never guessed. Use established story dates, never the real-world date. Reuse names/titles to update entries; omit unknown dates. Remove plans with status="completed" or "cancelled". Record every commitment, appointment, invitation, deadline or intention the characters actually agree on or announce, including vague ones: when the date or time is unknown, return the entry with just its title and details instead of dropping it. '
@@ -256,6 +261,7 @@ export function buildAnalysisPrompt({ state, settings, characterName, userName, 
             'Main character: ' + (characterName || '{{char}}') + '\nUser character: ' + (userName || '{{user}}'),
             'Participant profiles:\n' + compactJson(participants, 10000),
             'Previous state:\n' + compactJson(sections ? memoryState(state, settings) : {}, 14000),
+            ...(sections && settings.trackImportantFacts ? ['Important facts and deleted keys:\n' + JSON.stringify(factView(state.importantFacts))] : []),
             ...(priorArcs.length ? ['Arcs already closed in this story, oldest first — they show how long a finished arc runs here:\n' + compactJson(priorArcs, 1500)] : []),
             ...(openArc.length ? ['The arc currently open, as summarized from the intervals before this one. Judge the arc boundary against these, never against the new interval alone — the thread you are asked about was opened here:\n' + compactJson(openArc, 6000)] : []),
             'What you need to analyse the story for:\n' + instructions.join('\n'),
@@ -857,6 +863,10 @@ export function buildMemoryInjection(state, settings, names = {}) {
         '',
         values.filter(Boolean).length ? 'Previous values:' : 'Previous values: nothing recorded yet — rely on the visible messages and the character profiles.',
         ...boundedLines(values, 10000),
+        ...(settings.trackImportantFacts && factView(state.importantFacts).facts.length ? [
+            '', 'Established long-term facts (continuity only; not new plot tasks, not automatically known to everyone; follow newer explicit story evidence):',
+            ...factView(state.importantFacts).facts.map(fact => '- ' + fact.text),
+        ] : []),
         '',
         settings.infoblock ? 'What is worth updating:' : 'What to keep in mind:',
         ...rules.map(rule => `- ${rule}`),

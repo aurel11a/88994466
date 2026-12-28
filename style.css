@@ -2886,3 +2886,20 @@ html body #chat .mnema-arc-fold {
 @media (prefers-reduced-motion: reduce) {
     #mnema_interval_status .mnema-interval-restart .fa-spin { animation: none; }
 }
+
+/* Durable facts use the existing popup surface; no floating or composer UI. */
+.mnema-facts-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.mnema-facts-actions .menu_button { width: auto; min-height: 34px; }
+.mnema-facts-actions [hidden], .mnema-fact-editor[hidden] { display: none !important; }
+.mnema-fact-editor { display: grid; gap: 8px; margin: 10px 0; padding: 12px; }
+.mnema-fact-editor textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.mnema-facts-list { display: grid; gap: 8px; }
+.mnema-fact-card { display: flex; align-items: flex-start; gap: 8px; padding: 12px; }
+.mnema-fact-card p { margin: 0; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mnema-fact-card .mnema-fact-tools { display: flex; flex: 0 0 auto; gap: 4px; }
+.mnema-fact-tools button { min-width: 32px; min-height: 32px; }
+@media (max-width: 600px) {
+    .mnema-fact-card { flex-wrap: wrap; }
+    .mnema-fact-card p { flex-basis: 100%; }
+    .mnema-fact-card .mnema-fact-tools { margin-left: auto; }
+}
