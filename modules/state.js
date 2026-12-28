@@ -37,10 +37,10 @@ export function normalizeState(state, chat) {
     const legacyBootstrap = state.version < 8 && !state.arcs?.length && !state.pending?.eventNotes?.length;
     state.version = 8;
     const rawProcessedThrough = Number(state.processedThrough);
-    state.processedThrough = Math.max(-1, Math.min(Number.isFinite(rawProcessedThrough) ? rawProcessedThrough : -1, chat.length - 1));
+    state.processedThrough = Math.max(-1, Number.isFinite(rawProcessedThrough) ? Math.floor(rawProcessedThrough) : -1);
     if (legacyBootstrap) state.processedThrough = -1;
     state.pending ??= {};
-    state.pending.messageIndices = Array.isArray(state.pending.messageIndices) ? state.pending.messageIndices : [];
+    state.pending.messageIndices = Array.isArray(state.pending.messageIndices) ? [...new Set(state.pending.messageIndices.filter(index => Number.isInteger(index) && index >= 0))] : [];
     state.pending.eventNotes = Array.isArray(state.pending.eventNotes) ? state.pending.eventNotes : [];
     state.pending.closeRequested = Boolean(state.pending.closeRequested);
     state.arcs = Array.isArray(state.arcs) ? state.arcs : [];
@@ -96,7 +96,7 @@ const SNAPSHOT_LIMIT = 20;
 function lightGallery(entries) {
     return (Array.isArray(entries) ? entries : []).map(entry => ({
         id: entry.id, kind: entry.kind, title: entry.title, summary: entry.summary,
-        imagePrompt: entry.imagePrompt, aspectRatio: entry.aspectRatio, imageUrl: entry.imageUrl, createdAt: entry.createdAt,
+        imagePrompt: entry.imagePrompt, aspectRatio: entry.aspectRatio, imageUrl: /^data:/i.test(entry.imageUrl || '') ? undefined : entry.imageUrl, createdAt: entry.createdAt,
     }));
 }
 
@@ -157,7 +157,7 @@ function applySnapshot(state, snapshot, chat) {
     const heavy = new Map([...state.gallery.memories, ...state.gallery.items].map(entry => [entry.id, entry]));
     const restore = entries => (entries || []).map(entry => {
         const current = heavy.get(entry.id);
-        return current ? { ...entry, detail: current.detail, sourceMessages: current.sourceMessages } : entry;
+        return current ? { ...entry, imageUrl: entry.imageUrl ?? current.imageUrl, detail: current.detail, sourceMessages: current.sourceMessages } : entry;
     });
     state.processedThrough = Math.min(Number(snapshot.processedThrough ?? -1), chat.length - 1);
     state.pending = structuredClone(snapshot.pending);

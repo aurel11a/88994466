@@ -8,6 +8,7 @@ export const STATE_KEY = 'mnema_meta';
 export const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     interval: 5,
+    statusPlacement: 'composer',
     // 0 — без предела: арку закрывает только сама модель, как и раньше.
     arcMaxMessages: 0,
     arcMaxTokens: 0,

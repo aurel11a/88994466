@@ -1,4 +1,5 @@
 import { ConnectionManagerRequestService } from '/scripts/extensions/shared.js';
+import { byteLength } from './request-budget.js';
 import { debugLog } from './debug-log.js';
 
 // Базовый адрес API: и запрос генерации, и список моделей растут из него.
@@ -33,7 +34,7 @@ export async function fetchModels(settings) {
     }
     if (!response.ok) {
         const details = await response.text().catch(() => '');
-        throw new Error(`Extra API: HTTP ${response.status}${details ? ` — ${details.slice(0, 180)}` : ''}`);
+        throw new Error(`Extra API: HTTP ${response.status}${details ? ` — ${safeDetails(details, settings).slice(0, 180)}` : ''}`);
     }
     const data = await response.json();
     const list = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
@@ -46,8 +47,34 @@ export async function fetchModels(settings) {
 
 function extractText(value) {
     if (typeof value === 'string') return value;
-    if (Array.isArray(value)) return value.map(part => part?.text || part?.content || '').join('');
-    return value?.content || value?.text || '';
+    if (Array.isArray(value)) return value.map(part => extractText(part)).join('');
+    if (!value || typeof value !== 'object') return '';
+    if (['reasoning', 'thinking', 'redacted_thinking'].includes(value.type) || value.thought === true) return '';
+    for (const candidate of [value.content, value.text, value.output_text, value.message, value.output, value.parts, value.results, value.response, value.generated_text, value.completion, value.delta]) {
+        const text = extractText(candidate);
+        if (text.trim()) return text;
+    }
+    return '';
+}
+
+export function readModelResponse(data) {
+    if (data?.error || data?.errors) {
+        const error = data.error || data.errors;
+        throw new Error('API error: ' + String(error.message || error.code || (typeof error === 'string' ? error : 'unknown provider error')).slice(0, 300));
+    }
+    const choice = data?.choices?.[0];
+    const reason = choice?.finish_reason || data?.stop_reason || data?.candidates?.[0]?.finishReason;
+    if (['length', 'max_tokens', 'MAX_TOKENS'].includes(reason)) throw new Error('Ответ обрезан по лимиту выходных токенов (' + reason + ')');
+    const text = extractText(choice) || extractText(data?.candidates?.[0]?.content) || extractText(data);
+    if (!text.trim()) throw new Error('API вернул пустой текст' + (reason ? ' (' + reason + ')' : ''));
+    return text.trim();
+}
+
+function safeDetails(value, settings) {
+    let details = String(value || '');
+    const key = String(settings.apiKey || '');
+    if (key) details = details.split(key).join('[redacted]');
+    return details.replace(/Bearer\s+[^\s,"]+/gi, 'Bearer [redacted]').slice(0, 500);
 }
 
 // Каждый запрос к модели — строка в журнале отладки: кто спросил, сколько
@@ -55,19 +82,22 @@ function extractText(value) {
 // настройке: он большой и содержит историю пользователя.
 export async function requestModel(messages, settings, maxTokens = 1000, label = 'model') {
     const started = performance.now();
-    const size = messages.reduce((sum, message) => sum + String(message.content || '').length, 0);
-    debugLog('request', label, `${settings.connectionMode === 'manual' ? `manual: ${settings.model}` : `profile: ${settings.profileId}`} · ${size} chars · max ${maxTokens} tokens`, settings.debugPrompts ? messages : undefined);
+    maxTokens = Number.isFinite(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens) : 4096;
+    const size = byteLength(JSON.stringify(messages));
+    debugLog('request', label, `${settings.connectionMode === 'manual' ? `manual: ${settings.model}` : `profile: ${settings.profileId}`} · ${size} bytes · max ${maxTokens} tokens`, settings.debugPrompts ? messages : undefined);
     try {
         const text = await sendModelRequest(messages, settings, maxTokens);
         debugLog('response', label, `${Math.round(performance.now() - started)} ms · ${text.length} chars`, settings.debugPrompts ? text : undefined);
         return text;
     } catch (error) {
-        debugLog('error', label, `${Math.round(performance.now() - started)} ms · ${error?.message || error}`, error);
-        throw error;
+        const detail = safeDetails([error?.message || error, error?.cause?.message].filter(Boolean).join(' — '), settings);
+        debugLog('error', label, `${Math.round(performance.now() - started)} ms · ${detail}`);
+        throw new Error(detail);
     }
 }
 
 async function sendModelRequest(messages, settings, maxTokens) {
+    const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(120000) : undefined;
     if (settings.connectionMode === 'profile') {
         if (!settings.profileId) throw new Error('Выберите профиль подключения SillyTavern');
         const prompt = ConnectionManagerRequestService.constructPrompt(messages, settings.profileId);
@@ -75,15 +105,13 @@ async function sendModelRequest(messages, settings, maxTokens) {
             settings.profileId,
             prompt,
             maxTokens,
-            { stream: false, extractData: true, includePreset: false, includeInstruct: false },
+            { stream: false, extractData: false, includePreset: false, includeInstruct: false, signal },
         );
-        const text = extractText(result);
-        if (!String(text).trim()) throw new Error('Профиль вернул пустой ответ');
-        return String(text).trim();
+        return readModelResponse(result);
     }
 
     const url = normalizeApiUrl(settings.apiUrl);
-    if (!url || !settings.model.trim()) throw new Error('Укажите API URL и модель');
+    if (!url || !String(settings.model || '').trim()) throw new Error('Укажите API URL и модель');
     let response;
    try {
     const body = {
@@ -100,27 +128,56 @@ async function sendModelRequest(messages, settings, maxTokens) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders(settings) },
         body: JSON.stringify(body),
+        signal,
     });
 } catch (error) {
     if (error instanceof TypeError) throw new Error('Не удалось обратиться к Extra API. Проверьте адрес и настройки CORS');
     throw error;
 }
-    const data = await response.json();
-    const text = extractText(data?.choices?.[0]?.message) || extractText(data?.choices?.[0]) || data?.output_text || '';
-    if (!String(text).trim()) throw new Error('Extra API вернул пустой ответ');
-    return String(text).trim();
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); } catch { /* HTTP error bodies may be plain text */ }
+    if (!response.ok) {
+        const detail = data?.error?.message || data?.message || raw;
+        throw new Error(`Extra API: HTTP ${response.status} — ${safeDetails(detail, settings)}`);
+    }
+    if (!data && /^data:/m.test(raw)) {
+        const events = raw.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).filter(line => line && line !== '[DONE]');
+        const packets = events.map(line => JSON.parse(line));
+        const failed = packets.find(packet => packet.error);
+        if (failed) return readModelResponse(failed);
+        const reason = packets.map(packet => packet?.choices?.[0]?.finish_reason).filter(Boolean).at(-1);
+        data = { choices: [{ message: { content: packets.map(packet => extractText(packet?.choices?.[0]?.delta || packet?.choices?.[0]?.message)).join('') }, finish_reason: reason }] };
+    }
+    if (!data) throw new Error('Extra API вернул не JSON (HTTP ' + response.status + ')');
+    return readModelResponse(data);
 }
 
 export function parseJsonResponse(text) {
-    const cleaned = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-    try {
-        return JSON.parse(cleaned);
-    } catch {
-        const start = cleaned.indexOf('{');
-        const end = cleaned.lastIndexOf('}');
-        if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-        throw new Error('Модель не вернула ожидаемый JSON');
+    const cleaned = String(text).replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const candidates = [cleaned];
+    for (const block of cleaned.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) candidates.push(block[1].trim());
+    for (const candidate of candidates) {
+        try {
+            const result = JSON.parse(candidate);
+            if (result && typeof result === 'object') return result;
+        } catch { /* try a complete JSON object below */ }
     }
+    // Scan balanced braces, respecting strings and escaped quotes. Do not repair
+    // incomplete JSON: partial updates would corrupt the accumulated memory.
+    let start = -1, depth = 0, quote = false, escaped = false;
+    for (let i = 0; i < cleaned.length; i++) {
+        const c = cleaned[i];
+        if (start < 0) { if (c === '{') { start = i; depth = 1; } continue; }
+        if (quote) {
+            if (escaped) escaped = false;
+            else if (c === '\\') escaped = true;
+            else if (c === '"') quote = false;
+        } else if (c === '"') quote = true;
+        else if (c === '{') depth++;
+        else if (c === '}' && --depth === 0) {
+            try { return JSON.parse(cleaned.slice(start, i + 1)); } catch { start = -1; }
+        }
+    }
+    throw new Error('Модель не вернула полный JSON (возможен лимит выходных токенов)');
 }
-
-
