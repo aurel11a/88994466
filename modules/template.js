@@ -22,6 +22,10 @@ export function popupHtml() {
                         <button id="mnema_popup_close" type="button" title="Закрыть" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </header>
+                <div id="mnema_retry_popup" class="mnema-retry-panel" role="status" hidden>
+                    <div class="mnema-retry-copy"><strong data-mnema-retry-title></strong><small data-mnema-retry-hint></small></div>
+                    <button type="button" class="menu_button" data-mnema-retry-interval><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> <span></span></button>
+                </div>
                 <div class="mnema-widget-body">
                     <nav class="mnema-sidebar" aria-label="Разделы Mnema">
                         <div class="mnema-sidebar-label">Основное</div>

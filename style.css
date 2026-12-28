@@ -2728,3 +2728,26 @@ html body #chat .mnema-arc-fold {
 .mnema-date-when em { padding: 2px 6px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); font-size: 8px; font-style: normal; font-weight: 700; text-transform: uppercase; }
 .mnema-date-actions { display: flex; flex: 0 0 auto; gap: 4px; }
 .mnema-date-actions .menu_button { margin: 0; padding: 3px 9px; font-size: 11px; }
+
+/* A failed interval remains actionable after the transient toast disappears. */
+.mnema-retry-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    flex: 0 0 auto;
+    gap: 8px 12px;
+    color: var(--SmartThemeBodyColor, inherit);
+    background: color-mix(in srgb, #d59b52 12%, transparent);
+    border: 1px solid color-mix(in srgb, #d59b52 46%, transparent);
+    border-radius: 9px;
+    padding: 8px 12px;
+    margin: 4px 8px;
+    min-width: 0;
+}
+.mnema-retry-panel[hidden] { display: none !important; }
+.mnema-retry-copy { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mnema-retry-copy strong { font-size: .88em; font-weight: 600; }
+.mnema-retry-copy small { font-size: .78em; opacity: .8; }
+.mnema-retry-panel button { flex: 0 0 auto; margin: 0; width: auto; }
+.mnema-retry-panel button:disabled { opacity: .5; cursor: wait; }

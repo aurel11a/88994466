@@ -1,3 +1,4 @@
+import { captureInterval, resolveInterval, shiftFailedInterval } from './modules/failed-interval.js';
 import { byteLength, partitionIndices, clipText, boundedLines } from './modules/request-budget.js';
 import { infoblockTheme } from './modules/infoblock-themes.js';
 import { SECRET_OWNERS, secretLimit, secretSlots, sameSecret } from './modules/secrets.js';
@@ -55,7 +56,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.8.1';
+const MNEMA_VERSION = '0.8.2';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -69,7 +70,7 @@ let manualModels = [];
 let manualModelsSource = '';
 let manualModelsBusy = false;
 
-const { getParticipantVisuals, renderGallery, renderOverview, setSecretPeek, isPeeking, peekedOwners, pickPendingNotes } = createRenderer({
+const { getParticipantVisuals, renderGallery, renderOverview: renderOverviewBase, setSecretPeek, isPeeking, peekedOwners, pickPendingNotes } = createRenderer({
     getState,
     getSettings: () => settings,
     isProcessing: () => processing,
@@ -288,6 +289,79 @@ function messageLabel(chat, index) {
     return message?.name || (message?.is_user ? context?.name1 : context?.name2) || t(message?.is_user ? 'Пользователь' : 'Персонаж');
 }
 
+function renderOverview() {
+    renderOverviewBase();
+    renderRetryControls();
+}
+
+function validFailedInterval(chat, state) {
+    if (!state?.failedInterval) return null;
+    const target = resolveInterval(chat, state);
+    if (!target) delete state.failedInterval; // stale selection must never replay against a different message
+    return target;
+}
+
+function renderRetryControls() {
+    const chat = getContext()?.chat || [];
+    const state = getState({ create: false });
+    const target = validFailedInterval(chat, state);
+    const form = document.getElementById('send_form');
+    if (form && !document.getElementById('mnema_retry_chat')) {
+        const panel = document.createElement('div');
+        panel.id = 'mnema_retry_chat';
+        panel.className = 'mnema-retry-panel';
+        panel.hidden = true;
+        panel.setAttribute('role', 'status');
+        panel.innerHTML = '<div class="mnema-retry-copy"><strong data-mnema-retry-title></strong><small data-mnema-retry-hint></small></div><button type="button" class="menu_button" data-mnema-retry-interval><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> <span></span></button>';
+        form.before(panel);
+    }
+    const panels = $('.mnema-retry-panel');
+    panels.prop('hidden', !target);
+    if (!target) return;
+    const [from, to] = [target.indices[0], target.indices.at(-1)];
+    const busy = processing || isGenerating() || Boolean(gallery.status().busy) || Boolean(focus.status().busy);
+    panels.find('[data-mnema-retry-title]').text(t('Не удалось разобрать интервал #{from}–#{to}', { from, to }));
+    panels.find('[data-mnema-retry-hint]').text(t('Память сохранена. Повторится только этот интервал.'));
+    panels.find('[data-mnema-retry-interval]').prop('disabled', busy).attr('aria-busy', String(busy))
+        .find('span').text(t(processing ? 'Повторяю интервал…' : 'Повторить интервал'));
+    $('#mnema_status_text').text(t(processing ? 'Mnema анализирует…' : 'Ожидает повторения интервала'));
+    $('#mnema_analyze_now').prop('disabled', busy).attr('title', t('Повторить интервал'));
+}
+
+async function rememberFailedInterval(chat, state, target, epoch) {
+    if (!target || epoch !== chatEpoch || getContext()?.chat !== chat || getState({ create: false }) !== state || !resolveInterval(chat, state, target)) return;
+    state.failedInterval = target;
+    renderRetryControls();
+    // Saving the retry metadata must not mask the provider's original error.
+    try { await getContext().saveChat(); }
+    catch (error) { console.warn('[Mnema] Не удалось сохранить метку повторения:', error); }
+}
+
+async function retryFailedInterval() {
+    const chat = getContext()?.chat;
+    const state = getState({ create: false });
+    if (!Array.isArray(chat) || !state) return;
+    const target = validFailedInterval(chat, state);
+    if (!target) { renderOverview(); return; }
+    if (processing || isGenerating() || gallery.status().busy || focus.status().busy) return notify('Дождитесь окончания текущей операции', 'info');
+    const epoch = chatEpoch;
+    processing = true;
+    renderOverview();
+    try {
+        await analyzeBatch(chat, state, target.indices, epoch, { ...target.options, retryInterval: true });
+        if (epoch !== chatEpoch || getContext()?.chat !== chat) return;
+        // Never start processing other intervals from this click.
+        notify(t('Интервал #{from}–#{to} перечитан', { from: target.indices[0], to: target.indices.at(-1) }), 'success');
+        if (settings.infoblock) decorateInfoblocks();
+    } catch (error) {
+        console.error('[Mnema] Ошибка повторения интервала:', error);
+        if (!/Чат сменился/.test(error.message)) notify(error.message || String(error), 'error');
+    } finally {
+        processing = false;
+        renderOverview();
+    }
+}
+
 function openPopup() {
     const popup = document.getElementById(POPUP_ID);
     if (!popup) return;
@@ -345,6 +419,7 @@ function shiftSnapshotIndices(chat, fromIndex, delta) {
 }
 
 function shiftStateIndices(state, fromIndex, delta) {
+    shiftFailedInterval(state, fromIndex, delta);
     if (Number.isInteger(state.world?.clockIndex) && state.world.clockIndex >= fromIndex) state.world.clockIndex += delta;
     if (state.processedThrough >= fromIndex) state.processedThrough += delta;
     if (Number.isInteger(state.calendar?.sourceMessageIndex) && state.calendar.sourceMessageIndex >= fromIndex) state.calendar.sourceMessageIndex += delta;
@@ -518,27 +593,46 @@ async function arcLimitReached(chat, state) {
 }
 
 async function analyzeBatch(chat, state, indices, epoch, options = {}) {
+    const target = captureInterval(chat, state, indices, options);
     try {
         return await analyzeBatchOnce(chat, state, indices, epoch, options);
     } catch (error) {
-        if (options.replaceNote != null || indices.length < 2 || !/context.{0,30}(length|limit|window|exceed)|too many tokens|prompt.{0,20}too long|HTTP 413/i.test(error.message)) throw error;
-        // Only retry if the failed request did not commit any of this batch.
-        if (indices.some(index => state.pending.messageIndices.includes(index))) throw error;
-        const middle = Math.ceil(indices.length / 2);
-        await analyzeBatch(chat, state, indices.slice(0, middle), epoch, options);
-        await analyzeBatch(chat, state, indices.slice(middle), epoch, options);
+        if (!error.mnemaIntervalRequest) throw error;
+        const canSplit = !options.retryInterval && options.replaceNote == null && indices.length >= 2
+            && /context.{0,30}(length|limit|window|exceed)|too many tokens|prompt.{0,20}too long|HTTP 413/i.test(error.message);
+        // A context-limit split may succeed for one half. Only the half whose
+        // actual request failed is recorded; replaying the parent would duplicate memory.
+        if (canSplit && !indices.some(index => state.pending.messageIndices.includes(index))) {
+            const middle = Math.ceil(indices.length / 2);
+            await analyzeBatch(chat, state, indices.slice(0, middle), epoch, options);
+            await analyzeBatch(chat, state, indices.slice(middle), epoch, options);
+            return;
+        }
+        await rememberFailedInterval(chat, state, target, epoch);
+        throw error;
     }
 }
 
 async function analyzeBatchOnce(chat, state, indices, epoch, options = {}) {
-    // replaceNote — повторная проверка уже разобранного интервала: заметка о нём
-    // заменяется, а не ложится второй копией. В промпт этот флаг не идёт.
-    const { replaceNote = null, ...promptOptions } = options;
-    const messages = buildAnalysisPrompt(chat, state, indices, promptOptions);
-    const result = parseJsonResponse(await requestModel(messages, settings, 4096, 'analysis'));
+    const { replaceNote = null, retryInterval = false, ...promptOptions } = options;
+    let result, summary;
+    try {
+        const messages = buildAnalysisPrompt(chat, state, indices, promptOptions);
+        if (retryInterval) {
+            messages.at(-1).content += '\n\nThe previous response failed validation. Return exactly one complete JSON object, including all closing square brackets and braces. Keep values concise; do not include Markdown or reasoning.';
+        }
+        result = parseJsonResponse(await requestModel(messages, settings, 4096, retryInterval ? 'analysis:retry' : 'analysis'));
+        summary = clipText(String(result.event_summary || result.summary || '').trim(), 6000);
+        if (!summary) throw new Error('В ответе модели отсутствует event_summary');
+    } catch (error) {
+        const failure = new Error(error?.message || String(error), { cause: error });
+        failure.mnemaIntervalRequest = true;
+        throw failure;
+    }
     if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
-    const summary = clipText(String(result.event_summary || result.summary || '').trim(), 6000);
-    if (!summary) throw new Error('В ответе модели отсутствует event_summary');
+    // Do not reapply a successful response to edited/swiped source messages.
+    const failed = state.failedInterval;
+    if (retryInterval && !resolveInterval(chat, state, failed)) throw new Error('Интервал изменился во время повторения');
     state.pending.messageIndices.push(...indices);
     state.pending.messageIndices = [...new Set(state.pending.messageIndices)].sort((a, b) => a - b);
     const closeArc = result.close_arc === true || String(result.close_arc).toLowerCase() === 'true';
@@ -560,6 +654,7 @@ async function analyzeBatchOnce(chat, state, indices, epoch, options = {}) {
     state.processedThrough = Math.max(state.processedThrough, indices[indices.length - 1]);
     // Снимок на последнем разобранном сообщении: по нему ветка вернётся к тому
     // состоянию, которое было на этой точке, а не унаследует будущее.
+    if (retryInterval) delete state.failedInterval;
     storeSnapshot(chat, state, indices[indices.length - 1]);
     await getContext().saveChat();
     updateArcInjection();
@@ -1262,6 +1357,11 @@ async function processAvailable({ force = false } = {}) {
     const chat = getContext()?.chat;
     const state = getState();
     if (!Array.isArray(chat) || !state) return;
+    if (validFailedInterval(chat, state)) {
+        renderRetryControls();
+        if (force) return retryFailedInterval();
+        return;
+    }
     const epoch = chatEpoch;
     processing = true;
     renderOverview();
@@ -1311,6 +1411,7 @@ function analyzeOrRecheck() {
     const chat = getContext()?.chat;
     const state = getState();
     if (!Array.isArray(chat) || !state) return notify('Откройте чат', 'error');
+    if (validFailedInterval(chat, state)) return void retryFailedInterval();
     if (candidateIndices(chat, state).length) return void processAvailable({ force: true });
     void recheckLastInterval(chat, state);
 }
@@ -1353,7 +1454,7 @@ async function bootstrapNewChat(messageIndex) {
     const chat = getContext()?.chat;
     if (!Array.isArray(chat) || !chat[messageIndex]?.is_user) return;
     const state = getState();
-    if (!state || !isFreshChat(state)) return;
+    if (!state || !isFreshChat(state) || validFailedInterval(chat, state)) return;
     const indices = candidateIndices(chat, state).filter(index => index <= messageIndex);
     if (!indices.length) return;
     const epoch = chatEpoch;
@@ -1613,6 +1714,7 @@ function bindEvents() {
     $(document).on('click', '#mnema_manual_full', () => void analyzeWholeChat());
     $(document).on('click', '#mnema_manual_stop', () => { manualRunCancelled = true; setManualProgress('Останавливаю после текущего запроса…', 1); });
     $(document).on('click', '#mnema_analyze_now', () => analyzeOrRecheck());
+    $(document).on('click', '[data-mnema-retry-interval]', () => void retryFailedInterval());
     $(document).on('click', '.mnema-calendar-nav', function () {
         const state = getState({ create: false });
         if (!state) return;
@@ -1860,6 +1962,7 @@ async function onChatChanged() {
                 ? 'Память отмотана к состоянию на этой точке чата'
                 : 'Память обрезана по этому чату: снимка на этой точке не нашлось, накопленные значения разделов остались прежними', 'info');
         }
+        validFailedInterval(chat, state);
         syncCalendarDate(chat, state);
         await getContext().saveChat();
         if (await migrateArcMessages(chat, state)) return;
@@ -1905,20 +2008,21 @@ function initialize() {
     eventSource.on(event_types.MESSAGE_UPDATED, messageId => {
         // Reparse local metadata too: edited replies may contain a fresh tag.
         if (settings.infoblock) scheduleSceneTag(messageId);
+        renderRetryControls();
         setTimeout(() => void refreshCalendarFromChat(), 100);
     });
-    eventSource.on(event_types.MESSAGE_SWIPED, () => { scheduleSceneTag(); setTimeout(decorateInfoblocks, 50); setTimeout(() => sweepSceneTags(), 2000); });
+    eventSource.on(event_types.MESSAGE_SWIPED, () => { renderRetryControls(); scheduleSceneTag(); setTimeout(decorateInfoblocks, 50); setTimeout(() => sweepSceneTags(), 2000); });
     // GENERATION_ENDED passes chat.length, not a message index.
     eventSource.on(event_types.GENERATION_ENDED, () => {
         scheduleSceneTag();
-        if (settings.enabled) setTimeout(() => void processAvailable(), 500);
+        setTimeout(() => { renderRetryControls(); if (settings.enabled) void processAvailable(); }, 500);
     });
     eventSource.on(event_types.MESSAGE_DELETED, () => {
         const state = getState({ create: false });
         if (state) { reconcileStateWithChat(state, getContext().chat); normalizeState(state, getContext().chat); void getContext().saveChat(); }
         updateArcInjection(); renderOverview();
     });
-    eventSource.on(event_types.GENERATION_STARTED, updateArcInjection);
+    eventSource.on(event_types.GENERATION_STARTED, () => { updateArcInjection(); renderRetryControls(); });
     if (event_types.CHAT_COMPLETION_PROMPT_READY) eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, data => stampPrompt(data, false));
     if (event_types.GENERATE_AFTER_COMBINING_PROMPTS) eventSource.on(event_types.GENERATE_AFTER_COMBINING_PROMPTS, data => stampPrompt(data, true));
     console.log('[Mnema] initialized');

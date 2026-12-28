@@ -34,6 +34,12 @@ const EN = {
     "Сократите секрет: название до 60, содержание до 180 символов": "Shorten the secret: title up to 60, content up to 180 characters",
     "Такой секрет уже есть": "This secret already exists",
     // ── Общее, вкладки, шапка ──────────────────────────────────────────────
+    'Не удалось разобрать интервал #{from}–#{to}': 'Could not analyze interval #{from}–#{to}',
+    'Память сохранена. Повторится только этот интервал.': 'Memory is intact. Only this interval will be retried.',
+    'Повторить интервал': 'Retry interval',
+    'Повторяю интервал…': 'Retrying interval…',
+    'Ожидает повторения интервала': 'Waiting for interval retry',
+    'Интервал изменился во время повторения': 'The interval changed during retry',
     'Проверить': 'Analyze',
     'Проверить новые сообщения': 'Analyze new messages',
     'Перечитать последний интервал заново': 'Re-read the last interval',
