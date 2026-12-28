@@ -290,7 +290,7 @@ export function popupHtml() {
                             </div>
                             <div class="mnema-settings-section mnema-glass-card">
                                 <h4>Весь чат</h4>
-                                <p class="mnema-manual-note">Вся переписка отправляется одним запросом с номерами сообщений. Модель сама выделит арки, оставит незавершённую арку открытой и пересчитает память. Старые данные заменяются только после успешного ответа.</p>
+                                <p class="mnema-manual-note">Вся переписка обрабатывается последовательными пакетами с номерами сообщений. Модель выделит арки, оставит последнюю незавершённую арку открытой и пересчитает память. Старые данные заменяются только после успешной обработки всех пакетов.</p>
                                 <button id="mnema_manual_full" class="menu_button" type="button"><i class="fa-solid fa-bars-staggered"></i> Анализ всего чата</button>
                             </div>
                             <div id="mnema_manual_progress" class="mnema-manual-progress mnema-glass-card" hidden>
@@ -308,6 +308,7 @@ export function popupHtml() {
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_enabled" type="checkbox"> <span><strong>Mnema включена</strong><small>Выключение просто останавливает анализ — попап и настройки остаются доступны</small></span></label>
                                 <div class="mnema-field-row">
                                     <label class="mnema-field">Проверять каждые N сообщений<input id="mnema_interval" class="text_pole" type="number" min="1" max="100"></label>
+                                    <label class="mnema-field">Положение индикатора Mnema<select id="mnema_status_placement" class="text_pole"><option value="composer">Над полем ввода</option><option value="top">Под верхней панелью</option></select></label>
                                     <label class="mnema-field">Максимум сообщений в арке<input id="mnema_arc_max_messages" class="text_pole" type="number" min="0" max="500" placeholder="0 — без предела"></label>
                                     <label class="mnema-field">Максимум токенов в арке<input id="mnema_arc_max_tokens" class="text_pole" type="number" min="0" max="200000" step="500" placeholder="0 — без предела"></label>
                                     <label class="mnema-field">Буфер в сообщениях<input id="mnema_arc_visible_buffer" class="text_pole" type="number" min="0" max="200" placeholder="0 — без буфера"><small>Последние сообщения не попадают в арку и не скрываются: конспекты по ним пишутся, а арка закрывается, только когда её конец уйдёт старше буфера</small></label>

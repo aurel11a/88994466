@@ -1,3 +1,4 @@
+import { intervalStatus, statusPlacement } from './modules/interval-status.js';
 import { captureInterval, resolveInterval, shiftFailedInterval } from './modules/failed-interval.js';
 import { byteLength, partitionIndices, clipText, boundedLines } from './modules/request-budget.js';
 import { infoblockTheme } from './modules/infoblock-themes.js';
@@ -56,7 +57,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.8.2';
+const MNEMA_VERSION = '0.8.3';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -113,6 +114,7 @@ function loadSettings() {
     };
     settings = extension_settings[EXTENSION_KEY];
     delete settings.temperature;
+    settings.statusPlacement = statusPlacement(settings.statusPlacement);
     settings.infoblockTheme = infoblockTheme(settings.infoblockTheme);
     setWorldHolidays(settings.trackHolidays);
     initializeGallerySettings(settings);
@@ -120,7 +122,8 @@ function loadSettings() {
 }
 
 function saveSettings() {
-    settings.interval = Math.max(1, Math.min(100, Number(settings.interval) || DEFAULT_SETTINGS.interval));
+    settings.interval = Math.max(1, Math.min(100, Math.floor(Number(settings.interval) || DEFAULT_SETTINGS.interval)));
+    settings.statusPlacement = statusPlacement(settings.statusPlacement);
     settings.arcMaxMessages = Math.max(0, Math.min(500, Math.round(Number(settings.arcMaxMessages) || 0)));
     settings.arcMaxTokens = Math.max(0, Math.min(200000, Math.round(Number(settings.arcMaxTokens) || 0)));
     settings.arcVisibleBuffer = Math.max(0, Math.min(200, Math.round(Number(settings.arcVisibleBuffer) || 0)));
@@ -241,6 +244,7 @@ function updateSectionVisibility() {
 function syncSettingsUi() {
     $('#mnema_enabled').prop('checked', settings.enabled);
     $('#mnema_interval').val(settings.interval);
+    $('#mnema_status_placement').val(statusPlacement(settings.statusPlacement));
     $('#mnema_arc_max_messages').val(settings.arcMaxMessages || '');
     $('#mnema_arc_max_tokens').val(settings.arcMaxTokens || '');
     $('#mnema_arc_visible_buffer').val(settings.arcVisibleBuffer || '');
@@ -301,31 +305,82 @@ function validFailedInterval(chat, state) {
     return target;
 }
 
+function mountIntervalPill() {
+    // Staying inside the chat column avoids covering ST's fixed top toolbar,
+    // settings drawers or mobile safe area. Reposition the same node, not a clone.
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('send_form');
+    const placement = statusPlacement(settings.statusPlacement);
+    const anchor = (placement === 'top' ? chat : form) || form || chat;
+    if (!anchor) return null;
+    let host = document.getElementById('mnema_interval_status');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'mnema_interval_status';
+        host.className = 'mnema-interval-host';
+        host.hidden = true;
+        host.innerHTML = '<div class="mnema-interval-pill"><span class="mnema-interval-dot" aria-hidden="true"></span><span class="mnema-interval-label" role="status" aria-live="polite"></span><span class="mnema-interval-error" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span></span></span><button type="button" class="mnema-interval-restart" data-mnema-pill-action><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div>';
+    }
+    if (host.parentNode !== anchor.parentNode || host.nextElementSibling !== anchor) anchor.before(host);
+    host.dataset.placement = anchor === chat ? 'top' : 'composer';
+    return host;
+}
+
 function renderRetryControls() {
     const chat = getContext()?.chat || [];
     const state = getState({ create: false });
     const target = validFailedInterval(chat, state);
-    const form = document.getElementById('send_form');
-    if (form && !document.getElementById('mnema_retry_chat')) {
-        const panel = document.createElement('div');
-        panel.id = 'mnema_retry_chat';
-        panel.className = 'mnema-retry-panel';
-        panel.hidden = true;
-        panel.setAttribute('role', 'status');
-        panel.innerHTML = '<div class="mnema-retry-copy"><strong data-mnema-retry-title></strong><small data-mnema-retry-hint></small></div><button type="button" class="menu_button" data-mnema-retry-interval><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> <span></span></button>';
-        form.before(panel);
+    const host = mountIntervalPill();
+    const busy = isGenerating() || Boolean(gallery.status().busy) || Boolean(focus.status().busy);
+    const status = intervalStatus({
+        interval: settings.interval,
+        available: state ? candidateIndices(chat, state).length : 0,
+        failed: Boolean(target), processing, busy, enabled: settings.enabled,
+    });
+    if (host) {
+        host.hidden = !state;
+        host.dataset.mode = status.mode;
+        const label = host.querySelector('.mnema-interval-label');
+        const text = status.mode === 'working' ? t('Анализ…')
+            : status.mode === 'off' ? t('Mnema выключена')
+            : status.mode === 'ready' ? t('Интервал готов')
+            : t('До интервала: {n}', { n: status.remaining });
+        if (label.textContent !== text) label.textContent = text;
+        label.title = settings.arcFromBuffer && bufferSet() ? t('До обычного интервала; буфер может запустить анализ раньше') : t('До следующей проверки: {n}', { n: status.remaining });
+        const error = host.querySelector('.mnema-interval-error');
+        error.hidden = !target;
+        if (target) {
+            const range = { from: target.indices[0], to: target.indices.at(-1) };
+            error.querySelector('span').textContent = t('Ошибка #{from}–#{to}', range);
+            error.title = t('Не удалось разобрать интервал #{from}–#{to}', range);
+        } else error.title = '';
+        const button = host.querySelector('[data-mnema-pill-action]');
+        button.disabled = status.disabled;
+        const hint = target ? t('Повторить интервал') : t('Проверить следующий интервал сейчас');
+        button.title = hint;
+        button.setAttribute('aria-label', hint);
+        button.setAttribute('aria-busy', String(processing));
+        button.querySelector('i').classList.toggle('fa-spin', processing);
     }
+    // Keep the larger explanatory error action inside the settings popup.
     const panels = $('.mnema-retry-panel');
     panels.prop('hidden', !target);
     if (!target) return;
     const [from, to] = [target.indices[0], target.indices.at(-1)];
-    const busy = processing || isGenerating() || Boolean(gallery.status().busy) || Boolean(focus.status().busy);
     panels.find('[data-mnema-retry-title]').text(t('Не удалось разобрать интервал #{from}–#{to}', { from, to }));
     panels.find('[data-mnema-retry-hint]').text(t('Память сохранена. Повторится только этот интервал.'));
-    panels.find('[data-mnema-retry-interval]').prop('disabled', busy).attr('aria-busy', String(busy))
+    panels.find('[data-mnema-retry-interval]').prop('disabled', status.disabled).attr('aria-busy', String(processing))
         .find('span').text(t(processing ? 'Повторяю интервал…' : 'Повторить интервал'));
     $('#mnema_status_text').text(t(processing ? 'Mnema анализирует…' : 'Ожидает повторения интервала'));
-    $('#mnema_analyze_now').prop('disabled', busy).attr('title', t('Повторить интервал'));
+    $('#mnema_analyze_now').prop('disabled', status.disabled).attr('title', t('Повторить интервал'));
+}
+
+function runIntervalPillAction() {
+    const chat = getContext()?.chat;
+    const state = getState({ create: false });
+    if (!state || !Array.isArray(chat)) return;
+    if (validFailedInterval(chat, state)) return void retryFailedInterval();
+    if (settings.enabled && candidateIndices(chat, state).length) void processAvailable({ force: true, single: true });
 }
 
 async function rememberFailedInterval(chat, state, target, epoch) {
@@ -1352,7 +1407,7 @@ function sweepSceneTags(depth = 6) {
     }
 }
 
-async function processAvailable({ force = false } = {}) {
+async function processAvailable({ force = false, single = false } = {}) {
     if (processing || gallery.status().busy || focus.status().busy || isGenerating()) return;
     const chat = getContext()?.chat;
     const state = getState();
@@ -1368,9 +1423,9 @@ async function processAvailable({ force = false } = {}) {
     try {
         // Выше буфера — первым делом: тогда обычные пачки ниже уже не цепляют
         // сообщения за его краем.
-        if (await rollBufferArcs(chat, state, epoch)) return;
-        if (state.pending.closeRequested) await finalizeArc(chat, state, epoch);
-        else if (settings.arcLimit > 0 && state.arcs.length > settings.arcLimit) {
+        if (!single && await rollBufferArcs(chat, state, epoch)) return;
+        if (!single && state.pending.closeRequested) await finalizeArc(chat, state, epoch);
+        else if (!single && settings.arcLimit > 0 && state.arcs.length > settings.arcLimit) {
             try {
                 const merged = await consolidateArcs(chat, state, epoch);
                 if (merged) { await applyArcVisibility(chat, state); updateArcInjection(); await reloadCurrentChat(); return; }
@@ -1382,6 +1437,7 @@ async function processAvailable({ force = false } = {}) {
             const batch = partitionIndices(available.slice(0, settings.interval), index => byteLength(JSON.stringify(serializeMessages(chat, [index]))))[0];
             await analyzeBatch(chat, state, batch, epoch);
             force = false;
+            if (single) break;
             if (state.pending.closeRequested) await finalizeArc(chat, state, epoch);
         }
     } catch (error) {
@@ -1715,6 +1771,7 @@ function bindEvents() {
     $(document).on('click', '#mnema_manual_stop', () => { manualRunCancelled = true; setManualProgress('Останавливаю после текущего запроса…', 1); });
     $(document).on('click', '#mnema_analyze_now', () => analyzeOrRecheck());
     $(document).on('click', '[data-mnema-retry-interval]', () => void retryFailedInterval());
+    $(document).on('click', '[data-mnema-pill-action]', runIntervalPillAction);
     $(document).on('click', '.mnema-calendar-nav', function () {
         const state = getState({ create: false });
         if (!state) return;
@@ -1795,6 +1852,7 @@ function bindEvents() {
     });
     $(document).on('change', '#mnema_enabled', function () { settings.enabled = this.checked; saveSettings(); renderOverview(); });
     $(document).on('change', '#mnema_interval', function () { settings.interval = this.value; saveSettings(); syncSettingsUi(); renderOverview(); });
+    $(document).on('change', '#mnema_status_placement', function () { settings.statusPlacement = statusPlacement(this.value); saveSettings(); renderRetryControls(); });
     $(document).on('change', '#mnema_arc_max_messages', function () { settings.arcMaxMessages = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_arc_max_tokens', function () { settings.arcMaxTokens = this.value; saveSettings(); syncSettingsUi(); });
     $(document).on('change', '#mnema_arc_visible_buffer', function () { settings.arcVisibleBuffer = this.value; saveSettings(); syncSettingsUi(); });
@@ -1963,6 +2021,7 @@ async function onChatChanged() {
                 : 'Память обрезана по этому чату: снимка на этой точке не нашлось, накопленные значения разделов остались прежними', 'info');
         }
         validFailedInterval(chat, state);
+        renderRetryControls();
         syncCalendarDate(chat, state);
         await getContext().saveChat();
         if (await migrateArcMessages(chat, state)) return;
@@ -1995,6 +2054,7 @@ function initialize() {
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, messageId => {
         // Метку разбираем до анализа: она уточняет дату и место для конспекта.
         scheduleSceneTag(messageId);
+        renderRetryControls();
         setTimeout(() => void refreshCalendarFromChat(), 100);
         if (settings.enabled) setTimeout(() => void processAvailable(), 300);
         // Фоновая дописка чужого расширения приходит уже после нашего разбора.
@@ -2004,7 +2064,7 @@ function initialize() {
     // Слушатель намеренно блокирующий: Generate() ждёт MESSAGE_SENT, поэтому
     // сообщение уходит уже после того, как память заполнена.
     eventSource.on(event_types.MESSAGE_SENT, messageId => bootstrapNewChat(messageId));
-    eventSource.on(event_types.USER_MESSAGE_RENDERED, () => setTimeout(() => void refreshCalendarFromChat(), 100));
+    eventSource.on(event_types.USER_MESSAGE_RENDERED, () => { renderRetryControls(); setTimeout(() => void refreshCalendarFromChat(), 100); });
     eventSource.on(event_types.MESSAGE_UPDATED, messageId => {
         // Reparse local metadata too: edited replies may contain a fresh tag.
         if (settings.infoblock) scheduleSceneTag(messageId);
