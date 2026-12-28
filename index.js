@@ -1,3 +1,4 @@
+import { byteLength, partitionIndices, clipText, boundedLines } from './modules/request-budget.js';
 import { infoblockTheme } from './modules/infoblock-themes.js';
 import { SECRET_OWNERS, secretLimit, secretSlots, sameSecret } from './modules/secrets.js';
 import { extension_settings, getContext } from '/scripts/extensions.js';
@@ -24,7 +25,7 @@ import {
     RELATIONSHIP_METRICS,
     STATE_KEY,
 } from './modules/config.js';
-import { clampPercent, contiguousRanges, escapeHtml, notify, resolveSurfaceColor } from './modules/utils.js';
+import { clampPercent, escapeHtml, notify, resolveSurfaceColor } from './modules/utils.js';
 import { isRussianUi, observeTranslation, t, tLang } from './modules/i18n.js';
 import { buildAnalysisPrompt as composeAnalysisPrompt, buildArcPrompt, buildBehaviorPrompt, buildMemoryInjection } from './modules/prompts.js';
 import { menuHtml, popupHtml } from './modules/template.js';
@@ -54,7 +55,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.8.0';
+const MNEMA_VERSION = '0.8.1';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -335,12 +336,21 @@ function shiftRange(range, fromIndex, delta) {
     return range.map(index => Number(index) >= fromIndex ? Number(index) + delta : Number(index));
 }
 
+function shiftSnapshotIndices(chat, fromIndex, delta) {
+    for (const message of chat) {
+        const snapshot = message?.extra?.mnema_state;
+        if (!snapshot?.pending) continue;
+        shiftStateIndices(snapshot, fromIndex, delta);
+    }
+}
+
 function shiftStateIndices(state, fromIndex, delta) {
+    if (Number.isInteger(state.world?.clockIndex) && state.world.clockIndex >= fromIndex) state.world.clockIndex += delta;
     if (state.processedThrough >= fromIndex) state.processedThrough += delta;
     if (Number.isInteger(state.calendar?.sourceMessageIndex) && state.calendar.sourceMessageIndex >= fromIndex) state.calendar.sourceMessageIndex += delta;
     state.pending.messageIndices = state.pending.messageIndices.map(index => index >= fromIndex ? index + delta : index);
     for (const note of state.pending.eventNotes) note.range = shiftRange(note.range, fromIndex, delta);
-    for (const arc of state.arcs) {
+    for (const arc of state.arcs || []) {
         arc.messageIndices = (arc.messageIndices || []).map(index => index >= fromIndex ? index + delta : index);
         arc.range = shiftRange(arc.range, fromIndex, delta);
         if (Number.isInteger(arc.summaryMessageIndex) && arc.summaryMessageIndex >= fromIndex) arc.summaryMessageIndex += delta;
@@ -369,6 +379,7 @@ function findArcMessageIndex(chat, arc) {
 
 function insertArcMessage(chat, state, arc, insertAt) {
     shiftStateIndices(state, insertAt, 1);
+    shiftSnapshotIndices(chat, insertAt, 1);
     chat.splice(insertAt, 0, createArcMessage(arc));
     arc.summaryMessageIndex = insertAt;
 }
@@ -488,6 +499,8 @@ async function arcLimitReached(chat, state) {
     const ended = state.pending.eventNotes.filter(note => note.arcEnd).at(-1)?.range?.[1] ?? -1;
     const indices = state.pending.messageIndices.filter(index => index > ended);
     if (!indices.length) return false;
+    const openNotes = state.pending.eventNotes.filter(note => note.range?.[1] > ended);
+    if (openNotes.length >= 30 || byteLength(JSON.stringify(openNotes.map(note => note.summary))) >= 48000) return true;
     const maxMessages = Number(settings.arcMaxMessages) || 0;
     if (maxMessages > 0 && indices.length >= maxMessages) {
         console.log(`[Mnema] Лимит арки по сообщениям: ${indices.length}/${maxMessages}`);
@@ -505,13 +518,26 @@ async function arcLimitReached(chat, state) {
 }
 
 async function analyzeBatch(chat, state, indices, epoch, options = {}) {
+    try {
+        return await analyzeBatchOnce(chat, state, indices, epoch, options);
+    } catch (error) {
+        if (options.replaceNote != null || indices.length < 2 || !/context.{0,30}(length|limit|window|exceed)|too many tokens|prompt.{0,20}too long|HTTP 413/i.test(error.message)) throw error;
+        // Only retry if the failed request did not commit any of this batch.
+        if (indices.some(index => state.pending.messageIndices.includes(index))) throw error;
+        const middle = Math.ceil(indices.length / 2);
+        await analyzeBatch(chat, state, indices.slice(0, middle), epoch, options);
+        await analyzeBatch(chat, state, indices.slice(middle), epoch, options);
+    }
+}
+
+async function analyzeBatchOnce(chat, state, indices, epoch, options = {}) {
     // replaceNote — повторная проверка уже разобранного интервала: заметка о нём
     // заменяется, а не ложится второй копией. В промпт этот флаг не идёт.
     const { replaceNote = null, ...promptOptions } = options;
     const messages = buildAnalysisPrompt(chat, state, indices, promptOptions);
-    const result = parseJsonResponse(await requestModel(messages, settings, null, 'analysis'));
+    const result = parseJsonResponse(await requestModel(messages, settings, 4096, 'analysis'));
     if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
-    const summary = String(result.event_summary || result.summary || '').trim();
+    const summary = clipText(String(result.event_summary || result.summary || '').trim(), 6000);
     if (!summary) throw new Error('В ответе модели отсутствует event_summary');
     state.pending.messageIndices.push(...indices);
     state.pending.messageIndices = [...new Set(state.pending.messageIndices)].sort((a, b) => a - b);
@@ -524,11 +550,13 @@ async function analyzeBatch(chat, state, indices, epoch, options = {}) {
     await refreshHolidays(chat, state, epoch);
     await refreshPeople(chat, state, epoch, indices[indices.length - 1]);
     await refreshBoundaries(chat, state, epoch);
+    if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
     // Конец арки помечаем на самой заметке: из-за буфера арка может закрыться
     // не сразу, а заметки следующей тем временем ложатся следом.
     if (closeArc || await arcLimitReached(chat, state)) note.arcEnd = true;
     state.pending.closeRequested = state.pending.eventNotes.some(item => item.arcEnd);
     debugLog('info', 'analysis', `#${indices[0]}–#${indices[indices.length - 1]} разобран${note.arcEnd ? ' · арка закончилась' : ''}`, settings.debugPrompts ? result : undefined);
+    if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
     state.processedThrough = Math.max(state.processedThrough, indices[indices.length - 1]);
     // Снимок на последнем разобранном сообщении: по нему ветка вернётся к тому
     // состоянию, которое было на этой точке, а не унаследует будущее.
@@ -716,20 +744,9 @@ function applyAnalysisState(chat, state, result, indices = null) {
 }
 
 async function setMessagesHidden(chat, indices, hidden) {
-    const valid = [...new Set(indices)].filter(index => index >= 0 && chat[index]);
-    for (const index of valid) chat[index].is_system = hidden;
-    try {
-        const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
-        // Подряд идущие номера уходят одним диапазоном: каждый вызов команды
-        // сохраняет чат целиком, а на арке таких сообщений десятки.
-        for (const [start, end] of contiguousRanges(valid)) {
-            const range = end > start ? `${start}-${end}` : String(start);
-            try { await executeSlashCommandsWithOptions(`${hidden ? '/hide' : '/unhide'} ${range}`); }
-            catch (error) { console.warn(`[Mnema] Не удалось ${hidden ? 'скрыть' : 'показать'} сообщения ${range}:`, error); }
-        }
-    } catch (error) {
-        console.warn('[Mnema] Нативные команды скрытия недоступны, использую прямую синхронизацию:', error);
-    }
+    if (getContext()?.chat !== chat) return;
+    const valid = [...new Set(indices)].filter(index => index >= 0 && chat[index] && chat[index].is_system !== hidden);
+    if (!valid.length) return;
     for (const index of valid) {
         chat[index].is_system = hidden;
         document.querySelector(`.mes[mesid="${index}"]`)?.setAttribute('is_system', String(hidden));
@@ -745,12 +762,29 @@ function collectOpenThreads(state) {
 }
 
 async function requestArcSummary(noteSummaries, fallbackTitle, openThreads = []) {
-    const messages = buildArcPrompt(noteSummaries, participantContext(getContext() || {}), openThreads.map(thread => thread.text));
+    const participants = participantContext(getContext() || {});
+    let notes = noteSummaries.map(note => clipText(note, 8000));
+    // Reduce chronological groups first rather than discard older notes.
+    while (byteLength(JSON.stringify(notes)) > 18000 && notes.length > 1) {
+        const groups = partitionIndices(notes.map((_, index) => index), index => byteLength(JSON.stringify(notes[index])) + 1, 18000, 12);
+        const reduced = [];
+        for (const group of groups) {
+            if (group.length === 1) { reduced.push(notes[group[0]]); continue; }
+            const partial = parseJsonResponse(await requestModel(buildArcPrompt(group.map(index => notes[index]), participants), settings, 2400, 'arc:part'));
+            if (!String(partial.summary || '').trim()) throw new Error('В промежуточной сводке отсутствует summary');
+            reduced.push(clipText([partial.summary, recapMarkdown(normalizeRecap(partial.recap))].join('\n'), 6000));
+        }
+        if (reduced.length >= notes.length) break;
+        notes = reduced;
+    }
+    // Keep numbering aligned with the actual list supplied to the model.
+    openThreads = openThreads.slice(0, 40);
+    const messages = buildArcPrompt(notes, participants, openThreads.map(thread => clipText(thread.text, 500)));
     const result = parseJsonResponse(await requestModel(messages, settings, 2400, 'arc'));
-    const summary = String(result.summary || '').trim();
+    const summary = clipText(String(result.summary || '').trim(), 8000);
     if (!summary) throw new Error('В ответе модели отсутствует summary');
     return {
-        title: String(result.title || fallbackTitle).trim(),
+        title: clipText(String(result.title || fallbackTitle).trim(), 240),
         summary,
         recap: normalizeRecap(result.recap),
         resolved: resolvedThreadIndices(result.resolved_threads, openThreads.map(thread => thread.text)),
@@ -830,7 +864,7 @@ async function regenerateArc(arcId) {
         processing = false;
         renderOverview();
         syncFocusButtons();
-        await reloadCurrentChat();
+        if (epoch === chatEpoch && getContext()?.chat === chat && !isGenerating()) await reloadCurrentChat();
     }
 }
 
@@ -901,7 +935,7 @@ async function rollBufferArcs(chat, state, epoch) {
     for (let start = await bufferStart(chat); current();) {
         const above = candidateIndices(chat, state).filter(index => index < start);
         if (!above.length) break;
-        await analyzeBatch(chat, state, above.slice(0, settings.interval), epoch);
+        await analyzeBatch(chat, state, partitionIndices(above.slice(0, settings.interval), index => byteLength(JSON.stringify(serializeMessages(chat, [index]))))[0], epoch);
     }
     let formed = false;
     // Конечный предел: каждая итерация закрывает хотя бы одну заметку.
@@ -926,6 +960,7 @@ async function applyArcVisibility(chat, state) {
     const archived = state.arcs.filter(arc => arc.active !== false).flatMap(arc => arc.messageIndices || []);
     if (!archived.length) return;
     const start = await bufferStart(chat);
+    if (getContext()?.chat !== chat || isGenerating()) return;
     const hide = archived.filter(index => index < start);
     const show = archived.filter(index => index >= start);
     if (hide.length) await setMessagesHidden(chat, hide, true);
@@ -943,6 +978,7 @@ async function consolidateArcs(chat, state, epoch) {
     const mergeCount = Math.max(2, state.arcs.length - limit + 1);
     if (mergeCount > state.arcs.length) return null;
     const merged = state.arcs.slice(0, mergeCount);
+    if (merged.some(arc => arc.active === false)) return null;
     // В слияние отдаём сводки вместе с их перечнями: именно там живут
     // открытые линии и детали, которые иначе потерялись бы при пересказе пересказа.
     // И заметки для слияния, и запасное название идут на языке истории, а не
@@ -952,7 +988,7 @@ async function consolidateArcs(chat, state, epoch) {
     const { title, summary, recap } = await requestArcSummary(
         merged.map(arc => [arc.summary, recapMarkdown(arc.recap, language)].filter(Boolean).join('\n\n')),
         tLang(language, 'Ранняя история'));
-    if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время слияния арок');
+    if (epoch !== chatEpoch || getContext()?.chat !== chat || isGenerating()) throw new Error('Чат сменился или началась генерация во время слияния арок');
 
     // Сводки сливаемых арок убираем с конца: удаление с головы сдвинуло бы
     // номера ещё не обработанных.
@@ -963,6 +999,7 @@ async function consolidateArcs(chat, state, epoch) {
         // Сдвигаем то, что строго дальше: ссылки на саму удалённую строку
         // принадлежат сливаемой арке и уходят вместе с ней.
         shiftStateIndices(state, index + 1, -1);
+        shiftSnapshotIndices(chat, index + 1, -1);
     }
     const indices = [...new Set(merged.flatMap(arc => arc.messageIndices || []))].filter(index => chat[index]).sort((a, b) => a - b);
     if (!indices.length) return null;
@@ -997,7 +1034,7 @@ async function finalizeArc(chat, state, epoch, { reload = true, silent = false, 
     const openThreads = collectOpenThreads(state);
     const { title, summary, recap, resolved } = await requestArcSummary(
         own.map(note => note.summary), t('Арка {n}', { n: state.arcs.length + 1 }), openThreads);
-    if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время формирования арки');
+    if (epoch !== chatEpoch || getContext()?.chat !== chat || isGenerating()) throw new Error('Чат сменился или началась генерация во время формирования арки');
     const arc = createArc({ title, summary, recap, indices, notes: own });
     // Чистим до вставки новой сводки: она сдвигает номера, а чистке нужно найти
     // сообщения прошлых арок по их текущим местам.
@@ -1014,8 +1051,15 @@ async function finalizeArc(chat, state, epoch, { reload = true, silent = false, 
     await getContext().saveChat();
     // Слияние идёт до расчёта видимости: оно двигает номера сообщений, и
     // скрывать по старым значило бы промахнуться мимо цели.
-    const consolidated = await consolidateArcs(chat, state, epoch);
     await applyArcVisibility(chat, state);
+    let consolidated = null;
+    try {
+        consolidated = await consolidateArcs(chat, state, epoch);
+    } catch (error) {
+        console.warn('[Mnema] Не удалось объединить арки; исходные сводки сохранены:', error);
+    }
+    if (epoch !== chatEpoch || getContext()?.chat !== chat) return arc;
+    if (consolidated) await applyArcVisibility(chat, state);
     updateArcInjection();
     if (reload) await reloadCurrentChat();
     debugLog('info', 'arc', `Арка «${arc.title}» закрыта: #${indices[0]}–#${indices[indices.length - 1]}`);
@@ -1057,7 +1101,7 @@ function updateArcInjection() {
     const state = getState({ create: false });
     const active = state?.arcs?.filter(arc => arc.active !== false && findArcMessageIndex(chat, arc) === null) || [];
     const arcs = active.length
-        ? `<mnema_arcs>\n${active.map((arc, index) => `ARC ${index + 1}: ${arc.title}\n${arc.summary}`).join('\n\n')}\n</mnema_arcs>` : '';
+        ? `<mnema_arcs>\n${boundedLines(active.slice(-8).map((arc, index) => `ARC ${index + 1}: ${arc.title}\n${arc.summary}`), 7000).join('\n\n')}\n</mnema_arcs>` : '';
     setExtensionPrompt(PROMPT_KEY, settings.enabled ? arcs : '', extension_prompt_types.IN_PROMPT, 0, false, extension_prompt_roles.SYSTEM);
     const context = getContext();
     // Кто сейчас в сцене, решают последние реплики: их имена и ищем в списке людей.
@@ -1117,8 +1161,9 @@ function redrawInfoblockInPlace(button, messageIndex) {
 function decorateInfoblocks() {
     if (!settings.infoblock) return removeInfoblocks();
     const chat = getContext()?.chat || [];
+    const last = lastCharacterMessageIndex(chat);
     for (let index = 0; index < chat.length; index++) {
-        if (readStoredScene(chat[index]) || index === lastCharacterMessageIndex(chat)) renderInfoblockFor(index);
+        if (readStoredScene(chat[index]) || index === last) renderInfoblockFor(index);
     }
 }
 
@@ -1135,7 +1180,8 @@ async function processSceneTag(messageIndex) {
     if (!parsed && readStoredScene(message)) { renderInfoblockFor(messageIndex); return false; }
     const scene = parsed || {};
 
-    if (scene.raw) stripSceneTagFromMessage(message);
+    if (scene.raw && String(message.mes || '').replace(scene.raw, '').trim()) stripSceneTagFromMessage(message);
+    else if (scene.raw && readStoredScene(message)?.raw === scene.raw) return false;
     const changed = applySceneToState(state, scene, settings, messageIndex);
     // Store the effective scene for this message, including carried-forward values.
     storeScene(message, {
@@ -1212,7 +1258,7 @@ function sweepSceneTags(depth = 6) {
 }
 
 async function processAvailable({ force = false } = {}) {
-    if (processing || gallery.status().busy || focus.status().busy) return;
+    if (processing || gallery.status().busy || focus.status().busy || isGenerating()) return;
     const chat = getContext()?.chat;
     const state = getState();
     if (!Array.isArray(chat) || !state) return;
@@ -1224,10 +1270,16 @@ async function processAvailable({ force = false } = {}) {
         // сообщения за его краем.
         if (await rollBufferArcs(chat, state, epoch)) return;
         if (state.pending.closeRequested) await finalizeArc(chat, state, epoch);
-        while (epoch === chatEpoch && getContext()?.chat === chat) {
+        else if (settings.arcLimit > 0 && state.arcs.length > settings.arcLimit) {
+            try {
+                const merged = await consolidateArcs(chat, state, epoch);
+                if (merged) { await applyArcVisibility(chat, state); updateArcInjection(); await reloadCurrentChat(); return; }
+            } catch (error) { console.warn('[Mnema] Отложено объединение арок:', error); }
+        }
+        while (epoch === chatEpoch && getContext()?.chat === chat && !isGenerating()) {
             const available = candidateIndices(chat, state);
             if (!available.length || (!force && available.length < settings.interval)) break;
-            const batch = available.slice(0, settings.interval);
+            const batch = partitionIndices(available.slice(0, settings.interval), index => byteLength(JSON.stringify(serializeMessages(chat, [index]))))[0];
             await analyzeBatch(chat, state, batch, epoch);
             force = false;
             if (state.pending.closeRequested) await finalizeArc(chat, state, epoch);
@@ -1328,6 +1380,7 @@ function parseMessageIndices(input, chat, state) {
         if (range) {
             const from = Math.min(Number(range[1]), Number(range[2]));
             const to = Math.max(Number(range[1]), Number(range[2]));
+            if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to >= chat.length) throw new Error('Диапазон выходит за пределы чата');
             for (let index = from; index <= to; index++) wanted.add(index);
             continue;
         }
@@ -1396,33 +1449,45 @@ async function runManualAnalysis({ chat, state, indices, wholeChat = false, skip
     renderOverview();
     let committed = false;
     try {
-        const analysisState = wholeChat ? createState(chat) : state;
-        setManualProgress(t('Отправляю {n} сообщений одним запросом…', { n: indices.length }), 0.1);
-        const messages = buildAnalysisPrompt(chat, analysisState, indices, {
-            manual: true, wholeChat, sections: wholeChat, detectArcEnd: false,
-        });
-        const result = parseJsonResponse(await requestModel(messages, settings, 8192, 'manual'));
-        if (manualRunCancelled) { notify('Анализ отменён, данные не изменены', 'info'); return; }
+        const draftState = wholeChat ? createState(chat) : structuredClone(state);
+        const batches = partitionIndices(indices, index => byteLength(JSON.stringify(serializeMessages(chat, [index]))), 16000, 20);
+        const parts = [];
+        for (let i = 0; i < batches.length; i++) {
+            if (manualRunCancelled) { notify('Анализ отменён, данные не изменены', 'info'); return; }
+            if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
+            const batch = batches[i];
+            const lastBatch = i === batches.length - 1;
+            setManualProgress(`Пакет ${i + 1}/${batches.length}: #${batch[0]}–#${batch.at(-1)}`, 0.1 + 0.75 * i / batches.length);
+            const messages = buildAnalysisPrompt(chat, draftState, batch, {
+                manual: true, wholeChat, sections: wholeChat, detectArcEnd: false,
+            });
+            const result = parseJsonResponse(await requestModel(messages, settings, 8192, 'manual'));
+            if (manualRunCancelled) { notify('Анализ отменён, данные не изменены', 'info'); return; }
+            const validated = validateManualArcs(result, batch, wholeChat);
+            // Intermediate chunks are sealed; only the final chunk can remain open.
+            for (const part of validated) { if (!lastBatch) part.closed = true; part.summary = clipText(part.summary, 8000); part.title = clipText(part.title, 240); parts.push(part); }
+            if (wholeChat) applyAnalysisState(chat.slice(0, batch.at(-1) + 1), draftState, result, batch);
+        }
         if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
-        if (JSON.stringify(chat) !== original || JSON.stringify(state) !== originalState) {
+        if (isGenerating() || JSON.stringify(chat) !== original || JSON.stringify(state) !== originalState) {
             throw new Error('Чат или память изменились во время анализа. Запустите анализ ещё раз.');
         }
-        const parts = validateManualArcs(result, indices, wholeChat);
         setManualProgress('Сохраняю арки и память…', 0.9);
         let draftChat;
-        let draftState;
         if (wholeChat) {
             const rebuilt = prepareRebuiltChat(chat, state);
             draftChat = rebuilt.messages;
+            for (const message of draftChat) if (message.extra) delete message.extra.mnema_state;
             for (const part of parts) part.indices = part.indices.map(index => rebuilt.indexMap.get(index));
-            draftState = createState(draftChat);
-            applyAnalysisState(draftChat, draftState, result);
             draftState.processedThrough = draftChat.length - 1;
+            for (const [object, key] of [[draftState.world, 'clockIndex'], [draftState.calendar, 'sourceMessageIndex']]) {
+                if (Number.isInteger(object?.[key])) object[key] = rebuilt.indexMap.get(object[key]) ?? null;
+            }
         } else {
             draftChat = structuredClone(chat);
-            draftState = structuredClone(state);
         }
         const count = applyManualArcs(draftChat, draftState, parts);
+        if (wholeChat) storeSnapshot(draftChat, draftState, draftState.processedThrough);
         // No chat mutation or reset occurs until the complete response is validated.
         chat.length = 0;
         for (const message of draftChat) chat.push(message);
@@ -1492,7 +1557,7 @@ async function analyzeWholeChat() {
     if (!Array.isArray(chat) || !state) { notify('Откройте чат', 'error'); return; }
     const epoch = chatEpoch;
     const confirmed = await context.callGenericPopup(
-        `<h3>${t('Пересчитать весь чат с нуля?')}</h3><p>${t('Все исходные сообщения будут отправлены одним запросом. Модель сама выделит арки и соберёт итоговое состояние разделов.')}</p><p>${t('После успешного анализа существующие арки ({n}) и память будут заменены. При ошибке или отмене они сохранятся.', { n: state.arcs.length })}</p>`,
+        `<h3>${t('Пересчитать весь чат с нуля?')}</h3><p>${t('Все исходные сообщения будут обработаны последовательными пакетами. Модель выделит арки в каждом пакете и соберёт итоговое состояние разделов.')}</p><p>${t('После успешного анализа существующие арки ({n}) и память будут заменены. При ошибке или отмене они сохранятся.', { n: state.arcs.length })}</p>`,
         context.POPUP_TYPE.CONFIRM,
         '',
         { okButton: t('Пересчитать'), cancelButton: t('Отмена') },
@@ -1798,6 +1863,7 @@ async function onChatChanged() {
         syncCalendarDate(chat, state);
         await getContext().saveChat();
         if (await migrateArcMessages(chat, state)) return;
+        if (settings.enabled && !isGenerating()) await applyArcVisibility(chat, state);
     }
     updateArcInjection();
     renderOverview();
@@ -1843,10 +1909,13 @@ function initialize() {
     });
     eventSource.on(event_types.MESSAGE_SWIPED, () => { scheduleSceneTag(); setTimeout(decorateInfoblocks, 50); setTimeout(() => sweepSceneTags(), 2000); });
     // GENERATION_ENDED passes chat.length, not a message index.
-    eventSource.on(event_types.GENERATION_ENDED, () => scheduleSceneTag());
+    eventSource.on(event_types.GENERATION_ENDED, () => {
+        scheduleSceneTag();
+        if (settings.enabled) setTimeout(() => void processAvailable(), 500);
+    });
     eventSource.on(event_types.MESSAGE_DELETED, () => {
         const state = getState({ create: false });
-        if (state) normalizeState(state, getContext().chat);
+        if (state) { reconcileStateWithChat(state, getContext().chat); normalizeState(state, getContext().chat); void getContext().saveChat(); }
         updateArcInjection(); renderOverview();
     });
     eventSource.on(event_types.GENERATION_STARTED, updateArcInjection);

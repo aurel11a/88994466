@@ -32,6 +32,7 @@ export function normalizeRecap(value) {
             .filter(item => item !== null && item !== undefined)
             .map(item => String(typeof item === 'object' ? (item.text ?? item.title ?? item.name ?? '') : item).trim())
             .filter(Boolean)
+            .map(line => Array.from(line).slice(0, 240).join(''))
             .slice(0, RECAP_LIMITS[key]);
         if (lines.length) recap[key] = lines;
     }
