@@ -509,7 +509,7 @@ async function analyzeBatch(chat, state, indices, epoch, options = {}) {
     // заменяется, а не ложится второй копией. В промпт этот флаг не идёт.
     const { replaceNote = null, ...promptOptions } = options;
     const messages = buildAnalysisPrompt(chat, state, indices, promptOptions);
-    const result = parseJsonResponse(await requestModel(messages, settings, 1800, 'analysis'));
+    const result = parseJsonResponse(await requestModel(messages, settings, null, 'analysis'));
     if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
     const summary = String(result.event_summary || result.summary || '').trim();
     if (!summary) throw new Error('В ответе модели отсутствует event_summary');
