@@ -1,4 +1,5 @@
 import { infoblockTheme, themedInfoblockHeader } from './infoblock-themes.js';
+import { observatoryGauge } from './observatory-art.js';
 import { icon } from './icons.js';
 import { isRussianUi, t } from './i18n.js';
 import { getContext } from '/scripts/extensions.js';
@@ -217,8 +218,12 @@ export function applySceneToState(state, scene, settings, messageIndex) {
 // badge живёт внутри подписи, а не рядом со значением: в теме «Часы» значение
 // поднято над подписью, и значок, привязанный к нему, уезжал бы в отдельную
 // строку. При подписи он держится одинаково во всех оформлениях.
-function meter(label, value, tone = '', badge = '') {
+function meter(label, value, tone = '', badge = '', dial = false) {
     const percent = Math.max(0, Math.min(100, Number(value) || 0));
+    if (dial) return `<div class="mnema-ib-meter mnema-obs-dial ${tone}">
+        <div class="mnema-obs-dial-face" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">${observatoryGauge(percent)}<b>${percent}%</b></div>
+        <span class="mnema-obs-dial-label">${escapeHtml(label)}${badge}</span>
+    </div>`;
     return `<div class="mnema-ib-meter ${tone}"><div><span>${escapeHtml(label)}${badge}</span><b>${percent}%</b></div><div class="mnema-ib-track" role="progressbar" aria-label="${escapeHtml(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></div></div>`;
 }
 
@@ -475,7 +480,7 @@ function statusRows(state, settings, peek) {
         const alarm = `<span class="mnema-ib-alarm" title="Критическое состояние" aria-label="Критическое состояние">${icon('alert')}</span>`;
         const vitals = [['Сытость', health.satiety], ['Энергия', health.energy]]
             .filter(([, vital]) => vital)
-            .map(([label, vital]) => `<div class="mnema-ib-vital-card">${meter(label, vital.value, vital.value < 25 ? 'critical' : vital.value < 50 ? 'low' : '', vital.value < 25 ? alarm : '')}${vital.label ? `<small>${escapeHtml(vital.label)}</small>` : ''}</div>`)
+            .map(([label, vital]) => `<div class="mnema-ib-vital-card">${meter(label, vital.value, vital.value < 25 ? 'critical' : vital.value < 50 ? 'low' : '', vital.value < 25 ? alarm : '', infoblockTheme(settings.infoblockTheme) === 'observatory')}${vital.label ? `<small>${escapeHtml(vital.label)}</small>` : ''}</div>`)
             .join('');
         const injuries = injuryList(health.injuries);
         if (vitals || health.mood || injuries) {
@@ -539,7 +544,7 @@ export function buildInfoblock({ scene, state, settings, live, busy, peek = new 
     }
     const date = dateFromIso(scene.date);
     const theme = infoblockTheme(settings.infoblockTheme);
-    const head = themedInfoblockHeader(theme, { ...scene, location: scene.location || state?.world?.location }, date ? formatCalendarDate(date, true) : '') || `<div class="mnema-ib-head">
+    const head = themedInfoblockHeader(theme, { ...scene, location: scene.location || state?.world?.location }, date ? formatCalendarDate(date, true) : '', Boolean(live && state)) || `<div class="mnema-ib-head">
         <div class="mnema-ib-place">${icon('location')}<div><strong>${escapeHtml(scene.location || state?.world?.location || 'Место не указано')}</strong><small>${escapeHtml([scene.indoor === true ? 'внутри' : scene.indoor === false ? 'снаружи' : '', scene.weather, Number.isFinite(scene.temperature) ? `${scene.temperature}°` : ''].filter(Boolean).join(' · '))}</small></div></div>
         <div class="mnema-ib-time"><strong>${escapeHtml(scene.clock || '··:··')}</strong><small>${escapeHtml(date ? formatCalendarDate(date, true) : '')}</small></div>${live && state ? icon('chevronDown', 'mnema-ib-chevron') : ''}
     </div>`;
