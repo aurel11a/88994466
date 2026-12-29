@@ -35,7 +35,7 @@ import { isRussianUi, observeTranslation, t, tLang } from './modules/i18n.js';
 import { buildAnalysisPrompt as composeAnalysisPrompt, buildArcPrompt, buildBehaviorPrompt, buildMemoryInjection } from './modules/prompts.js';
 import { menuHtml, popupHtml } from './modules/template.js';
 import { applyCalendarUpdates, dateFromIso, formatCalendarDate, renderCalendar, syncCalendarDate } from './modules/calendar.js';
-import { fetchModels, parseJsonResponse, requestModel } from './modules/model-api.js';
+import { fetchModels, parseJsonResponse, requestModel, requestJsonWithOutputRetry } from './modules/model-api.js';
 import { applyGalleryUpdates, applyHealthUpdate, applyRelationshipUpdate, applySecretsUpdate, applyWorldUpdate, createState, getState, normalizeState, reconcileStateWithChat, storeSnapshot } from './modules/state.js';
 import { arcLanguage, arcMessageText, normalizeRecap, recapMarkdown, resolvedThreadIndices } from './modules/arc-summary.js';
 import { createRenderer } from './modules/renderer.js';
@@ -1934,7 +1934,7 @@ async function saveFacts(state, next) {
     renderImportantFacts();
 }
 
-async function requestFactReview(draft, protectedKeys = new Set()) {
+async function requestFactReview(draft, protectedKeys = new Set(), canContinue = () => true) {
     const candidates = factView(draft).facts.filter(fact => !fact.locked && !protectedKeys.has(fact.key));
     if (!candidates.length) return draft;
     const retained = factView(draft).facts.filter(fact => fact.locked || protectedKeys.has(fact.key));
@@ -1947,7 +1947,8 @@ async function requestFactReview(draft, protectedKeys = new Set()) {
             'Return only valid JSON with remove_keys containing candidate keys to remove. Never return protected keys.',
         ].join('\n\n') },
     ];
-    const result = parseJsonResponse(await requestModel(messages, settings, 2048, 'important-facts:review'));
+    const result = await requestJsonWithOutputRetry(messages, settings, 2048, 'important-facts:review', canContinue);
+    if (!canContinue()) return draft;
     const revised = reviewFactRemovals(draft, result?.remove_keys, protectedKeys);
     if (!revised) throw new Error(t('Не удалось проверить важные факты. Изменения не сохранены.'));
     return revised;
@@ -1969,7 +1970,7 @@ async function reviewImportantFacts() {
     renderOverview();
     try {
         $('#mnema_fact_progress').text(t('Проверяю важность фактов…'));
-        const revised = await requestFactReview(draft);
+        const revised = await requestFactReview(draft, new Set(), () => current() && !factScanCancelled);
         if (!current()) return;
         if (factScanCancelled) return notify(t('Проверка отменена, факты не изменены'), 'info');
         if (isGenerating() || chat.length !== sourceLength || String(chat.at(-1)?.mes || '') !== sourceTail || !settings.enabled || !settings.trackImportantFacts || JSON.stringify(state.importantFacts) !== original || getState({ create: false }) !== state) {
@@ -2033,16 +2034,16 @@ async function scanImportantFacts() {
                     'Return precisely this format (empty array if no evidence): ' + JSON.stringify({ important_facts: FACT_SCHEMA }),
                 ].join('\n\n') },
             ];
-            const result = parseJsonResponse(await requestModel(messages, settings, 3072, 'important-facts:backfill'));
-            if (!Array.isArray(result?.important_facts)) throw new Error(t('Факты не сохранены: чат или память изменились.'));
+            const result = await requestJsonWithOutputRetry(messages, settings, 3072, 'important-facts:backfill', () => current() && !factScanCancelled);
             if (!current() || factScanCancelled) break;
+            if (!Array.isArray(result?.important_facts)) throw new Error(t('Факты не сохранены: чат или память изменились.'));
             draft = applyFactUpdates(draft, result.important_facts, { limit: 2, protectedKeys });
         }
         // Global second pass: batches see individual notes, the reviewer sees
         // all newly selected facts at once and discards scene-level leftovers.
         if (current() && !factScanCancelled && draft.entries.some(fact => !protectedKeys.has(fact.key))) {
             $('#mnema_fact_progress').text(t('Проверяю важность фактов…'));
-            draft = await requestFactReview(draft, protectedKeys);
+            draft = await requestFactReview(draft, protectedKeys, () => current() && !factScanCancelled);
         }
         if (!current()) return;
         if (factScanCancelled) return notify(t('Проверка отменена, факты не изменены'), 'info');
