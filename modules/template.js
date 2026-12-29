@@ -119,10 +119,11 @@ export function popupHtml() {
                         </section>
                         <section class="mnema-tab-panel" data-mnema-panel="facts">
                             <div class="mnema-tab-title"><span>✦</span> Важное</div>
-                            <p class="mnema-hint">Факты, которые остаются в памяти после закрытия и объединения арок. Проверяются при каждом анализе интервала.</p>
+                            <p class="mnema-hint">Только ключевые факты канона, которые останутся важными через месяцы. Не пересказ сводок. Защитите нужные записи замочком перед ревизией.</p>
                             <div class="mnema-facts-actions">
                                 <button id="mnema_fact_add" class="menu_button" type="button"><i class="fa-solid fa-plus"></i> <span>Добавить факт</span></button>
                                 <button id="mnema_fact_scan" class="menu_button" type="button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Из прошлых сводок</span></button>
+                                <button id="mnema_fact_review" class="menu_button" type="button"><i class="fa-solid fa-filter"></i> <span>Убрать лишнее</span></button>
                                 <button id="mnema_fact_stop" class="menu_button" type="button" hidden>Отмена</button>
                             </div>
                             <p id="mnema_fact_progress" class="mnema-hint" role="status"></p>
