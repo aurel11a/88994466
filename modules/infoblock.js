@@ -303,11 +303,22 @@ function secretsSection(state, peek, paged = false) {
     // они не входят и спойлером уже не являются.
     const publicSecrets = state.secrets.public || [];
     const line = (secret, pageAttrs = '', publiclyKnown = false) => `<li class="mnema-ib-secret"${pageAttrs}>${icon(publiclyKnown || secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${publiclyKnown ? 'Раскрыт полностью' : secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`;
+    // Observatory uses an inline dossier rather than paragraphs: custom chat
+    // themes often apply large margins and line heights to every .mes_text p.
+    const compactKnowledge = secret => {
+        const rows = [
+            ['eye', t('Знают'), secret.knownBy],
+            ['eyeSlash', t('Скрыт от'), secret.hiddenFrom],
+        ].filter(([, , value]) => value);
+        return rows.length ? `<div class="mnema-obs-knowledge">${rows.map(([glyph, label, value]) => `<div class="mnema-obs-knowledge-row">
+            <span class="mnema-obs-knowledge-icon">${icon(glyph)}</span><div class="mnema-obs-knowledge-copy"><span class="mnema-obs-knowledge-label">${escapeHtml(label)}</span><span class="mnema-obs-knowledge-separator" aria-hidden="true"> · </span><span class="mnema-obs-knowledge-value" data-mnema-story-text>${escapeHtml(value)}</span></div>
+        </div>`).join('')}</div>` : '';
+    };
     const compactLine = (secret, owner, i, publiclyKnown) => {
         const key = escapeHtml(JSON.stringify([secret.owner || owner, secret.title]));
         const status = publiclyKnown ? 'Раскрыт полностью' : secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна';
         const glyph = icon(publiclyKnown || secret.revealed ? 'lockOpen' : 'lock');
-        const detail = `${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}`;
+        const detail = `${secret.summary ? `<div class="mnema-obs-secret-description" data-mnema-story-text>${escapeHtml(secret.summary)}</div>` : ''}${compactKnowledge(secret)}`;
         const heading = `<span class="mnema-obs-secret-glyph">${glyph}</span><span class="mnema-obs-secret-copy"><span class="mnema-obs-secret-title"><b>${escapeHtml(secret.title)}</b><small>${status}</small></span>${secret.summary ? `<span class="mnema-obs-secret-preview" aria-hidden="true">${escapeHtml(secret.summary)}</span>` : ''}</span>`;
         // Only the currently visible card may be expanded. Full content is
         // retained; the compact preview never changes the stored memory.
@@ -339,7 +350,7 @@ function secretsSection(state, peek, paged = false) {
             <form class="mnema-ib-secret-form" data-owner="${owner}" hidden><input name="title" type="text" maxlength="60" required aria-label="Название секрета" placeholder="Название секрета…"><textarea name="summary" rows="3" maxlength="180" aria-label="Суть секрета" placeholder="Что именно скрыто…"></textarea><input name="knownBy" type="text" maxlength="120" aria-label="Кто знает" placeholder="Кто знает…"><input name="hiddenFrom" type="text" maxlength="120" aria-label="От кого скрыт" placeholder="От кого скрыт…"><div><button type="submit" class="mnema-ib-action">Добавить</button><button type="button" class="mnema-ib-action" data-mnema-ib="cancel-secret">Отмена</button></div></form>
             ${secrets.length ? meter(t('Раскрыто {n} из {m}', { n: revealed, m: secrets.length }), percent) : '<p class="mnema-ib-note">Секретов пока нет</p>'}
             ${secretList(visible, owner)}
-            ${hidden && veiled ? `<button type="button" class="mnema-ib-action" data-mnema-ib="${open ? 'unpeek' : 'peek'}" data-peek-owner="${owner}">${icon(open ? 'eyeSlash' : 'eye')} ${open ? 'Скрыть нераскрытые' : t('Показать нераскрытые ({n})', { n: veiled })}</button>` : ''}
+            ${hidden && veiled ? `<button type="button" class="mnema-ib-action${paged ? ' mnema-obs-peek' : ''}" data-mnema-ib="${open ? 'unpeek' : 'peek'}" data-peek-owner="${owner}" aria-expanded="${open}">${icon(open ? 'eyeSlash' : 'eye')} ${open ? 'Скрыть нераскрытые' : t('Показать нераскрытые ({n})', { n: veiled })}</button>` : ''}
         </section>`;
     };
 
