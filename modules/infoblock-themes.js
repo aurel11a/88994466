@@ -33,15 +33,25 @@ export function themedInfoblockHeader(theme, scene, dateText, live = false) {
     // Часы и дата лежат в общей обёртке: иначе капсула локации, растянутая на
     // всю ширину, раздувает колонки грида и центрировать пару нечем.
     if (theme === 'glass') return `<div class="mnema-ib-head mnema-ib-glass-head"><div class="mnema-ib-glass-time"><div class="mnema-ib-clock-face">${clock}</div><div class="mnema-ib-glass-meta"><span>${date}</span><small>${weather}</small></div></div><div class="mnema-ib-glass-place">${icon('location')}<strong>${place}</strong></div></div>`;
+    const weatherContext = scene.indoor === true ? t('внутри') : scene.indoor === false ? t('снаружи') : '';
+    const weatherTemperature = Number.isFinite(scene.temperature) ? `${scene.temperature}°` : '';
+    const weatherDescription = String(scene.weather || '').trim();
+    const weatherRegister = (weatherContext || weatherTemperature || weatherDescription) ? `<div class="mnema-obs-weather-register">
+        ${weatherContext ? `<div class="mnema-obs-weather-context"><span>${escapeHtml(weatherContext)}</span></div>` : ''}
+        ${weatherTemperature || weatherDescription ? `<div class="mnema-obs-weather-reading${weatherTemperature && weatherDescription ? ' both' : ''}">
+            ${weatherTemperature ? `<span class="mnema-obs-weather-temperature">${escapeHtml(weatherTemperature)}</span>` : ''}
+            ${weatherDescription ? `<span class="mnema-obs-weather-description" data-mnema-story-text>${escapeHtml(weatherDescription)}</span>` : ''}
+        </div>` : ''}
+    </div>` : '';
     if (theme === 'observatory') return `<div class="mnema-ib-head mnema-obs-head">
         ${observatoryClock(scene.clock)}
         <div class="mnema-obs-readout">
             <svg class="mnema-obs-frame" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width=".7" vector-effect="non-scaling-stroke"><path vector-effect="non-scaling-stroke" d="M10 1 H190 L199 10 V90 L190 99 H10 L1 90 V10Z"/><path vector-effect="non-scaling-stroke" opacity=".38" d="M13 5 H187 L194 12 M194 88 L187 95 H13 L6 88 M6 12 L13 5"/><path vector-effect="non-scaling-stroke" opacity=".65" d="M1 43 L5 50 1 57 M199 43 L195 50 199 57"/></g></svg>
             ${date ? `<span class="mnema-obs-date">${date}</span>` : ''}
             <div class="mnema-ib-clock-face">${clock}</div>
-            <strong class="mnema-obs-place">${place}</strong>
+            <span class="mnema-obs-place">${place}</span>
+            ${weatherRegister}
         </div>
-        ${weather ? `<small class="mnema-obs-weather">${weather}</small>` : ''}
         ${live ? `<span class="mnema-obs-disclosure">${icon('chevronDown', 'mnema-ib-chevron')}</span>` : ''}
     </div>`;
     if (theme === 'frost') return `<div class="mnema-ib-head mnema-ib-frost-head"><div class="mnema-ib-frost-place">${icon('location')}<strong>${place}</strong></div><div class="mnema-ib-clock-face">${clock}</div><div class="mnema-ib-frost-meta"><span>${date}</span><small>${weather}</small></div></div>`;
