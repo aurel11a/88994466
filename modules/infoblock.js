@@ -303,6 +303,18 @@ function secretsSection(state, peek, paged = false) {
     // они не входят и спойлером уже не являются.
     const publicSecrets = state.secrets.public || [];
     const line = (secret, pageAttrs = '', publiclyKnown = false) => `<li class="mnema-ib-secret"${pageAttrs}>${icon(publiclyKnown || secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${publiclyKnown ? 'Раскрыт полностью' : secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`;
+    const compactLine = (secret, owner, i, publiclyKnown) => {
+        const key = escapeHtml(JSON.stringify([secret.owner || owner, secret.title]));
+        const status = publiclyKnown ? 'Раскрыт полностью' : secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна';
+        const glyph = icon(publiclyKnown || secret.revealed ? 'lockOpen' : 'lock');
+        const detail = `${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}`;
+        const heading = `<span class="mnema-obs-secret-glyph">${glyph}</span><span class="mnema-obs-secret-copy"><span class="mnema-obs-secret-title"><b>${escapeHtml(secret.title)}</b><small>${status}</small></span>${secret.summary ? `<span class="mnema-obs-secret-preview" aria-hidden="true">${escapeHtml(secret.summary)}</span>` : ''}</span>`;
+        // Only the currently visible card may be expanded. Full content is
+        // retained; the compact preview never changes the stored memory.
+        return `<li class="mnema-ib-secret mnema-obs-secret-entry" data-secret-page="${key}"${i ? ' hidden' : ''}>
+            ${detail ? `<details class="mnema-obs-secret-detail" data-mnema-details="secret-${owner}-${key}"><summary>${heading}${icon('chevronDown', 'mnema-ib-chevron')}</summary><div class="mnema-obs-secret-full">${detail}</div></details>` : `<div class="mnema-obs-secret-static">${heading}</div>`}
+        </li>`;
+    };
     // Render only the already-permitted list, never unrevealed spoiler entries.
     const secretList = (visible, owner, publiclyKnown = false) => {
         if (!visible.length) return '';
@@ -313,7 +325,7 @@ function secretsSection(state, peek, paged = false) {
             <button type="button" data-secret-nav="1" aria-label="Следующий секрет" title="Следующий секрет">${icon('chevronRight')}</button>
         </div>` : '';
         return `<div class="mnema-ib-secret-carousel" data-secret-carousel="${owner}" data-secret-index="0">
-            ${controls}<ul class="mnema-ib-list mnema-ib-secret-pages">${visible.map((secret, i) => line(secret, ` data-secret-page="${escapeHtml(JSON.stringify([secret.owner || owner, secret.title]))}"${i ? ' hidden' : ''}`, publiclyKnown)).join('')}</ul>
+            ${controls}<ul class="mnema-ib-list mnema-ib-secret-pages">${visible.map((secret, i) => compactLine(secret, owner, i, publiclyKnown)).join('')}</ul>
         </div>`;
     };
     const column = (secrets, name, glyph, owner) => {
