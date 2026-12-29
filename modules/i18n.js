@@ -4,6 +4,8 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 // источник) нам не подходит: держим свой словарь RU→EN. Русская локаль отдаёт
 // строки как есть, любая другая — перевод.
 const EN = {
+    'Знают': 'Known by',
+    'Скрыт от': 'Hidden from',
     'Предыдущий секрет': 'Previous secret',
     'Следующий секрет': 'Next secret',
     'Отношение персонажа': 'Character’s attitude',

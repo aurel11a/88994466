@@ -3167,3 +3167,66 @@ html body #chat .mnema-arc-fold {
 .mnema-ib[data-ib-theme="observatory"] .mnema-obs-secret-detail:not([open]) > .mnema-obs-secret-full { display: none; }
 .mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-pages .mnema-obs-secret-full p { margin: 3px 0; line-height: 1.4; }
 .mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-pages .mnema-obs-secret-full .mnema-ib-secret-from { margin-top: 3px; line-height: 1.35; }
+
+/* Observatory: weather is a lower register of the engraved instrument, not a
+   detached line below it. Indoor/outdoor is a tiny engraved rule caption;
+   temperature and the original weather description have their own readings. */
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-readout { padding: 8px 11px 9px; gap: 2px; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-place { font-weight: 400; }
+.mnema-obs-weather-register { min-width: 0; width: 100%; margin-top: 3px; display: grid; gap: 2px; color: var(--obs-metal); }
+.mnema-obs-weather-context { display: flex; align-items: center; justify-content: center; gap: 5px; font: 400 8px/1.15 Georgia, 'Times New Roman', serif !important; text-transform: uppercase; letter-spacing: .12em; }
+.mnema-obs-weather-context::before, .mnema-obs-weather-context::after { content: ''; height: 1px; min-width: 4px; flex: 1; background: var(--obs-rule); }
+.mnema-obs-weather-reading { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: center; text-align: center; padding: 1px 3px 0; }
+.mnema-obs-weather-register:not(:has(.mnema-obs-weather-context)) { border-top: 1px solid var(--obs-rule); padding-top: 3px; }
+.mnema-obs-weather-reading.both { grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; }
+.mnema-obs-weather-temperature { color: var(--obs-metal); font: 400 13px/1.15 Georgia, 'Times New Roman', serif !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mnema-obs-weather-reading.both > .mnema-obs-weather-temperature { border-right: 1px solid var(--obs-rule); padding-right: 5px; }
+.mnema-obs-weather-description { color: inherit; font: italic 9px/1.25 Georgia, 'Times New Roman', serif !important; overflow-wrap: anywhere; min-width: 0; text-align: center; }
+@container mnemaib (max-width: 290px) {
+    .mnema-ib[data-ib-theme="observatory"] .mnema-obs-readout { padding: 7px 8px; }
+    .mnema-obs-weather-reading.both { column-gap: 4px; }
+}
+
+/* The expanded dossier explicitly owns its typography. Using div/span instead
+   of p prevents SillyTavern's message-paragraph theme from inflating these rows.
+   The narrowly scoped important rules also defeat custom .mes_text styles. */
+.mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-pages .mnema-obs-secret-full {
+    margin: 2px 0 3px 18px !important; padding: 3px 0 0 !important;
+    display: grid; gap: 4px; border-top: 1px solid var(--obs-rule);
+    font-size: 10px !important; line-height: 1.4 !important;
+    font-weight: 400 !important; font-style: normal !important; letter-spacing: normal !important;
+    white-space: normal !important; overflow-wrap: anywhere;
+}
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-secret-detail:not([open]) > .mnema-obs-secret-full { display: none !important; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-secret-full :is(.mnema-obs-secret-description,.mnema-obs-knowledge,.mnema-obs-knowledge-row,.mnema-obs-knowledge-copy,.mnema-obs-knowledge-label,.mnema-obs-knowledge-value,.mnema-obs-knowledge-separator) {
+    margin: 0 !important; padding: 0 !important; font-size: 10px !important; line-height: 1.4 !important;
+    font-weight: 400 !important; letter-spacing: normal !important;
+    white-space: normal !important; overflow-wrap: anywhere; text-transform: none !important;
+}
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-secret-description { font-style: normal !important; opacity: .9; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge { display: grid; gap: 3px; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-secret-description + .mnema-obs-knowledge { border-top: 1px solid var(--obs-rule); padding-top: 4px !important; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-row { display: grid; grid-template-columns: 12px minmax(0, 1fr); align-items: start; gap: 5px; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-icon { display: block; color: var(--obs-metal); margin: 1px 0 0 !important; opacity: 1; font-size: 10px !important; line-height: 1 !important; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-icon > :is(i,svg) { margin: 0 !important; width: 11px; height: 11px; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-copy { display: block; min-width: 0; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-copy > span { display: inline !important; opacity: 1; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-label { color: var(--obs-metal); font-style: italic !important; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-value { color: inherit; font-style: normal !important; }
+.mnema-ib[data-ib-theme="observatory"] .mnema-obs-knowledge-separator { color: var(--obs-metal); }
+
+/* Remove only the bulky non-pager secret controls. Arrow placement, shape and
+   paging are deliberately left as-is. The action hooks and hit areas remain. */
+.mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-column > button.mnema-obs-peek {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 24px;
+    font: italic 10px/1.3 Georgia, 'Times New Roman', serif !important;
+    color: var(--obs-metal) !important; background: transparent !important; background-image: none !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    padding: 2px 0 !important; margin: 3px 0 0 !important;
+}
+.mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-tools > button {
+    border: 0 !important; background: transparent !important; background-image: none !important; box-shadow: none !important;
+    color: var(--obs-metal) !important;
+}
+.mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-tools > button > i { background: transparent !important; box-shadow: none !important; }
+.mnema-ib[data-ib-theme="observatory"] :is(button.mnema-obs-peek,.mnema-ib-secret-tools > button):focus-visible { outline: 1px solid var(--obs-metal) !important; outline-offset: 2px; }
