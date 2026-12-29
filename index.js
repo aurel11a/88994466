@@ -316,9 +316,71 @@ function validFailedInterval(chat, state) {
     return target;
 }
 
+// Match the actual themed toolbar instead of manufacturing an opaque popup surface.
+function intervalToolbar() {
+    const candidates = ['#top-settings-holder', '#top-bar'].map(selector => document.querySelector(selector)).filter(Boolean);
+    const painted = style => {
+        const rounded = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius']
+            .some(key => parseFloat(style[key]) > 0);
+        const bordered = ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(style['border' + side + 'Width']) > 0);
+        const surface = style.backgroundImage !== 'none' || !['transparent', 'rgba(0, 0, 0, 0)'].includes(style.backgroundColor);
+        return (rounded ? 4 : 0) + (bordered ? 2 : 0) + (surface ? 1 : 0);
+    };
+    return candidates.sort((a, b) => painted(getComputedStyle(b)) - painted(getComputedStyle(a)))[0];
+}
+
+function syncIntervalBarTheme(host) {
+    if (!host) return;
+    const top = host.dataset.placement === 'top';
+    const toolbar = top ? intervalToolbar() : document.getElementById('send_form');
+    const icon = top ? toolbar?.querySelector('.drawer-icon, .fa-solid, .fa, i') : document.querySelector('#send_but');
+    const source = toolbar && getComputedStyle(toolbar);
+    const accent = icon && getComputedStyle(icon).color;
+    const properties = {
+        accent,
+        color: source?.color,
+        'font-family': source?.fontFamily,
+        'background-color': top ? source?.backgroundColor : null,
+        'background-image': top ? source?.backgroundImage : null,
+        'background-size': top ? source?.backgroundSize : null,
+        'background-position': top ? source?.backgroundPosition : null,
+        'background-repeat': top ? source?.backgroundRepeat : null,
+        'background-blend-mode': top ? source?.backgroundBlendMode : null,
+        'backdrop-filter': top ? (source?.backdropFilter || source?.webkitBackdropFilter) : null,
+        'box-shadow': top ? source?.boxShadow : null,
+    };
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+        properties['border-' + side] = top ? source?.getPropertyValue('border-' + side) : null;
+    }
+    for (const corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+        properties['border-' + corner + '-radius'] = top ? source?.getPropertyValue('border-' + corner + '-radius') : null;
+    }
+    for (const [key, value] of Object.entries(properties)) {
+        const name = '--mnema-status-' + key;
+        if (value) host.style.setProperty(name, value);
+        else host.style.removeProperty(name);
+    }
+}
+
+function observeIntervalTheme() {
+    let frame = 0;
+    const refresh = () => {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            syncIntervalBarTheme(document.getElementById('mnema_interval_status'));
+        });
+    };
+    const observer = new MutationObserver(refresh);
+    for (const element of [document.documentElement, document.body, document.getElementById('top-bar'), document.getElementById('top-settings-holder'), document.getElementById('send_form')]) {
+        if (element) observer.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    if (document.head) observer.observe(document.head, { subtree: true, childList: true, characterData: true, attributes: true });
+    window.addEventListener('resize', refresh, { passive: true });
+}
+
 function mountIntervalBar() {
-    // The disabled status bar is removed entirely. This does not disable Mnema
-    // or discard a failed interval; its full retry action stays in the popup.
+    // Removing the row never disables Mnema or discards the failed interval.
     let host = document.getElementById('mnema_interval_status');
     if (settings.statusBarEnabled === false) {
         host?.remove();
@@ -334,17 +396,16 @@ function mountIntervalBar() {
         host.id = 'mnema_interval_status';
         host.className = 'mnema-interval-host';
         host.hidden = true;
-        host.innerHTML = '<div class="mnema-interval-main"><span class="mnema-interval-dot" aria-hidden="true"></span><span class="mnema-interval-label" role="status" aria-live="polite"></span></div><div class="mnema-interval-actions"><span class="mnema-interval-error" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> <span></span></span><button type="button" class="mnema-interval-restart" data-mnema-pill-action><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div>';
+        host.innerHTML = '<div class="mnema-interval-main"><span class="mnema-interval-symbol" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path fill="currentColor" d="M8 0 Q9 7 16 8 Q9 9 8 16 Q7 9 0 8 Q7 7 8 0Z"/></svg><i class="fa-solid fa-circle-exclamation"></i></span><span class="mnema-interval-name">mnema</span><span class="mnema-interval-separator" aria-hidden="true">·</span><span class="mnema-interval-label" role="status" aria-live="polite"></span><button type="button" class="mnema-interval-error" data-mnema-interval-details hidden></button><button type="button" class="mnema-interval-restart" data-mnema-pill-action><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></div>';
     }
-    // Top = contiguous row above the chat; composer = first full-width row
-    // INSIDE the composer border. No floating positioning or transparent spacer.
+    // Both positions stay in flow. The composer inherits its own surface.
     if (top) {
         if (host.parentNode !== chat.parentNode || host.nextElementSibling !== chat) chat.before(host);
     } else if (host.parentNode !== form || host !== form.firstElementChild) {
         form.prepend(host);
     }
     host.dataset.placement = top ? 'top' : 'composer';
-    host.style.setProperty('--mnema-status-surface', resolveSurfaceColor(getComputedStyle(document.body)));
+    syncIntervalBarTheme(host);
     return host;
 }
 
@@ -363,20 +424,24 @@ function renderRetryControls() {
         host.hidden = !state;
         host.dataset.mode = status.mode;
         const label = host.querySelector('.mnema-interval-label');
-        const text = status.mode === 'working' ? t('Анализ…')
+        const error = host.querySelector('.mnema-interval-error');
+        const failed = status.mode === 'error';
+        const text = status.mode === 'working' ? t(target ? 'Повторяю…' : 'Анализ…')
             : status.mode === 'off' ? t('Пауза')
             : status.mode === 'ready' ? t('Готово к анализу')
-            : t('Ещё {n}', { n: status.remaining });
-        const labelText = 'Mnema · ' + text;
-        if (label.textContent !== labelText) label.textContent = labelText;
-        label.title = settings.arcFromBuffer && bufferSet() ? t('До обычного интервала; буфер может запустить анализ раньше') : t('До следующей проверки: {n}', { n: status.remaining });
-        const error = host.querySelector('.mnema-interval-error');
-        error.hidden = !target;
-        if (target) {
+            : failed ? t('Ошибка') : t('Ещё {n}', { n: status.remaining });
+        label.hidden = failed;
+        if (label.textContent !== text) label.textContent = text;
+        label.title = status.mode === 'waiting'
+            ? (settings.arcFromBuffer && bufferSet() ? t('До обычного интервала; буфер может запустить анализ раньше') : t('До следующей проверки: {n}', { n: status.remaining }))
+            : text;
+        error.hidden = !failed;
+        if (failed && target) {
             const range = { from: target.indices[0], to: target.indices.at(-1) };
-            error.querySelector('span').textContent = t('Ошибка #{from}–#{to}', range);
+            error.textContent = text;
             error.title = t('Не удалось разобрать интервал #{from}–#{to}', range);
-        } else error.title = '';
+            error.setAttribute('aria-label', error.title + '. ' + t('Подробности ошибки'));
+        }
         const button = host.querySelector('[data-mnema-pill-action]');
         button.disabled = status.disabled;
         const hint = target ? t('Повторить интервал') : t('Проверить следующий интервал сейчас');
@@ -1981,6 +2046,7 @@ function bindEvents() {
     $(document).on('click', '#mnema_analyze_now', () => analyzeOrRecheck());
     $(document).on('click', '[data-mnema-retry-interval]', () => void retryFailedInterval());
     $(document).on('click', '[data-mnema-pill-action]', runIntervalPillAction);
+    $(document).on('click', '[data-mnema-interval-details]', openPopup);
     $(document).on('click', '.mnema-calendar-nav', function () {
         const state = getState({ create: false });
         if (!state) return;
@@ -2260,7 +2326,7 @@ function initialize() {
     // Лечение чатов, открытых старой версией: класс арки мог осесть на скрытом
     // шаблоне сообщения, и каждая новая реплика клонировалась уже с подписью.
     document.querySelectorAll('#message_template .mes').forEach(element => element.classList.remove('mnema-arc-message', 'mnema-arc-source', 'mnema-arc-unfolded'));
-    bindEvents(); syncSettingsUi(); void onChatChanged();
+    bindEvents(); observeIntervalTheme(); syncSettingsUi(); void onChatChanged();
     onDebugChange(renderDebugLog); renderDebugLog();
     debugLog('info', 'init', `Mnema ${MNEMA_VERSION} загружена`);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
