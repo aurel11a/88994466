@@ -1,5 +1,6 @@
 import { infoblockTheme, themedInfoblockHeader } from './infoblock-themes.js';
 import { observatoryGauge } from './observatory-art.js';
+import { mountSecretCarousels } from './secret-pages.js';
 import { icon } from './icons.js';
 import { isRussianUi, t } from './i18n.js';
 import { getContext } from '/scripts/extensions.js';
@@ -290,7 +291,7 @@ function ladderTrail(ladder, current) {
 const secretCircle = secret => [secret.knownBy ? t('Знают: {who}', { who: secret.knownBy }) : '', secret.hiddenFrom ? t('Скрыт от: {who}', { who: secret.hiddenFrom }) : '']
     .filter(Boolean).map(part => `<p class="mnema-ib-secret-from">${escapeHtml(part)}</p>`).join('');
 
-function secretsSection(state, peek) {
+function secretsSection(state, peek, paged = false) {
     const own = owner => [
         ...state.secrets.revealed.filter(item => (item.owner || 'char') === owner).map(item => ({ ...item, revealed: true })),
         ...state.secrets.unrevealed.filter(item => (item.owner || 'char') === owner).map(item => ({ ...item, revealed: false })),
@@ -301,7 +302,20 @@ function secretsSection(state, peek) {
     // Общеизвестные — отдельным блоком под колонками: в счётчики раскрытия
     // они не входят и спойлером уже не являются.
     const publicSecrets = state.secrets.public || [];
-    const line = secret => `<li class="mnema-ib-secret">${icon(secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`;
+    const line = (secret, pageAttrs = '', publiclyKnown = false) => `<li class="mnema-ib-secret"${pageAttrs}>${icon(publiclyKnown || secret.revealed ? 'lockOpen' : 'lock')}<div><b>${escapeHtml(secret.title)}</b><small>${publiclyKnown ? 'Раскрыт полностью' : secret.revealed ? 'Раскрыт' : secret.owner === 'world' ? 'Тайна мира' : 'Личная тайна'}</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`;
+    // Render only the already-permitted list, never unrevealed spoiler entries.
+    const secretList = (visible, owner, publiclyKnown = false) => {
+        if (!visible.length) return '';
+        if (!paged) return `<ul class="mnema-ib-list">${visible.map(secret => line(secret, '', publiclyKnown)).join('')}</ul>`;
+        const controls = visible.length > 1 ? `<div class="mnema-ib-secret-pager">
+            <button type="button" data-secret-nav="-1" aria-label="Предыдущий секрет" title="Предыдущий секрет" disabled>${icon('chevronLeft')}</button>
+            <span data-secret-page-count aria-live="polite">1 / ${visible.length}</span>
+            <button type="button" data-secret-nav="1" aria-label="Следующий секрет" title="Следующий секрет">${icon('chevronRight')}</button>
+        </div>` : '';
+        return `<div class="mnema-ib-secret-carousel" data-secret-carousel="${owner}" data-secret-index="0">
+            ${controls}<ul class="mnema-ib-list mnema-ib-secret-pages">${visible.map((secret, i) => line(secret, ` data-secret-page="${escapeHtml(JSON.stringify([secret.owner || owner, secret.title]))}"${i ? ' hidden' : ''}`, publiclyKnown)).join('')}</ul>
+        </div>`;
+    };
     const column = (secrets, name, glyph, owner) => {
         const hidden = owner !== 'user';
         const open = peek.has(owner);
@@ -312,7 +326,7 @@ function secretsSection(state, peek) {
         return `<section class="mnema-ib-secret-column"><h6><span>${icon(glyph)} ${escapeHtml(name)}</span><span class="mnema-ib-secret-tools"><button type="button" class="mnema-ib-action mnema-ib-icon" data-mnema-focus="secrets" data-focus-owner="${owner}" title="Придумать секреты" aria-label="Придумать секреты: ${escapeHtml(name)}"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></button><button type="button" class="mnema-ib-action mnema-ib-icon" data-mnema-ib="add-secret" title="Добавить секрет" aria-label="Добавить секрет: ${escapeHtml(name)}" aria-expanded="false"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></span></h6>
             <form class="mnema-ib-secret-form" data-owner="${owner}" hidden><input name="title" type="text" maxlength="60" required aria-label="Название секрета" placeholder="Название секрета…"><textarea name="summary" rows="3" maxlength="180" aria-label="Суть секрета" placeholder="Что именно скрыто…"></textarea><input name="knownBy" type="text" maxlength="120" aria-label="Кто знает" placeholder="Кто знает…"><input name="hiddenFrom" type="text" maxlength="120" aria-label="От кого скрыт" placeholder="От кого скрыт…"><div><button type="submit" class="mnema-ib-action">Добавить</button><button type="button" class="mnema-ib-action" data-mnema-ib="cancel-secret">Отмена</button></div></form>
             ${secrets.length ? meter(t('Раскрыто {n} из {m}', { n: revealed, m: secrets.length }), percent) : '<p class="mnema-ib-note">Секретов пока нет</p>'}
-            ${visible.length ? `<ul class="mnema-ib-list">${visible.map(line).join('')}</ul>` : ''}
+            ${secretList(visible, owner)}
             ${hidden && veiled ? `<button type="button" class="mnema-ib-action" data-mnema-ib="${open ? 'unpeek' : 'peek'}" data-peek-owner="${owner}">${icon(open ? 'eyeSlash' : 'eye')} ${open ? 'Скрыть нераскрытые' : t('Показать нераскрытые ({n})', { n: veiled })}</button>` : ''}
         </section>`;
     };
@@ -320,7 +334,7 @@ function secretsSection(state, peek) {
     return `<section class="mnema-ib-section mnema-ib-secrets-section"><details class="mnema-ib-secrets" data-mnema-details="secrets">
         <summary><span class="mnema-ib-secret-heading">${icon('key')}<span>Секреты<small>Что известно друг о друге</small></span></span>${icon('chevronDown', 'mnema-ib-chevron')}</summary>
         <div class="mnema-ib-secret-columns">${column(mine, context?.name1 || 'Вы', 'user', 'user')}${column(theirs, context?.name2 || 'Персонаж', 'mask', 'char')}${column(own('world'), 'Секреты мира', 'globe', 'world')}</div>
-        ${publicSecrets.length ? `<section class="mnema-ib-secret-column mnema-ib-secret-public"><h6><span>${icon('lockOpen')} ${escapeHtml(t('Больше не тайна ({n})', { n: publicSecrets.length }))}</span></h6><ul class="mnema-ib-list">${publicSecrets.map(secret => `<li class="mnema-ib-secret">${icon('lockOpen')}<div><b>${escapeHtml(secret.title)}</b><small>Раскрыт полностью</small>${secret.summary ? `<p>${escapeHtml(secret.summary)}</p>` : ''}${secretCircle(secret)}</div></li>`).join('')}</ul></section>` : ''}
+        ${publicSecrets.length ? `<section class="mnema-ib-secret-column mnema-ib-secret-public"><h6><span>${icon('lockOpen')} ${escapeHtml(t('Больше не тайна ({n})', { n: publicSecrets.length }))}</span></h6>${secretList(publicSecrets, 'public', true)}</section>` : ''}
     </details></section>`;
 }
 
@@ -469,6 +483,7 @@ function holidayLine(state, names) {
 
 function statusRows(state, settings, peek) {
     const rows = [];
+    const observatory = infoblockTheme(settings.infoblockTheme) === 'observatory';
     const names = { char: getContext()?.name2 || t('Персонаж'), user: getContext()?.name1 || t('Персона') };
     const outfits = [[getContext()?.name2 || '{{char}}', state.world.characterOutfit], [getContext()?.name1 || '{{user}}', state.world.userOutfit]].filter(([, outfit]) => outfit);
     if (outfits.length) rows.push(`<section class="mnema-ib-section mnema-ib-outfits"><h6>${icon('shirt')} Одежда</h6><ul class="mnema-ib-list">${outfits.map(([name, outfit]) => `<li><b>${escapeHtml(name)}</b><span>${escapeHtml(outfit)}</span></li>`).join('')}</ul></section>`);
@@ -480,7 +495,7 @@ function statusRows(state, settings, peek) {
         const alarm = `<span class="mnema-ib-alarm" title="Критическое состояние" aria-label="Критическое состояние">${icon('alert')}</span>`;
         const vitals = [['Сытость', health.satiety], ['Энергия', health.energy]]
             .filter(([, vital]) => vital)
-            .map(([label, vital]) => `<div class="mnema-ib-vital-card">${meter(label, vital.value, vital.value < 25 ? 'critical' : vital.value < 50 ? 'low' : '', vital.value < 25 ? alarm : '', infoblockTheme(settings.infoblockTheme) === 'observatory')}${vital.label ? `<small>${escapeHtml(vital.label)}</small>` : ''}</div>`)
+            .map(([label, vital]) => `<div class="mnema-ib-vital-card">${meter(label, vital.value, vital.value < 25 ? 'critical' : vital.value < 50 ? 'low' : '', vital.value < 25 ? alarm : '', observatory)}${vital.label ? `<small>${escapeHtml(vital.label)}</small>` : ''}</div>`)
             .join('');
         const injuries = injuryList(health.injuries);
         if (vitals || health.mood || injuries) {
@@ -495,8 +510,8 @@ function statusRows(state, settings, peek) {
         // только для той, что впереди: повторять текущую там незачем.
         const ahead = current >= 0 ? ladder[current + 1] : ladder[0];
         rows.push(`<section class="mnema-ib-section mnema-ib-relationship"><details class="mnema-ib-relationship-details" data-mnema-details="relationship">
-            <summary title="Подробности отношений"><div class="mnema-ib-relationship-heading">${icon('heart')}<strong>${escapeHtml(relationship.stage || 'Отношения')}</strong>${ahead ? `<span class="mnema-ib-tag mnema-ib-ahead" title="Следующая ступень: ${escapeHtml(ahead.title)}${ahead.note ? ` — ${escapeHtml(ahead.note)}` : ''}">${escapeHtml(t('далее · {title}', { title: ahead.title }))}</span>` : ''}${icon('chevronDown', 'mnema-ib-chevron')}</div>${meter('Прогресс фазы', relationship.progress)}</summary>
-            <div class="mnema-ib-relationship-content">${relationship.behavior ? `<p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p>` : ''}
+            <summary title="Подробности отношений"><div class="mnema-ib-relationship-heading">${icon('heart')}<strong>${escapeHtml(relationship.stage || 'Отношения')}</strong>${ahead && !observatory ? `<span class="mnema-ib-tag mnema-ib-ahead" title="Следующая ступень: ${escapeHtml(ahead.title)}${ahead.note ? ` — ${escapeHtml(ahead.note)}` : ''}">${escapeHtml(t('далее · {title}', { title: ahead.title }))}</span>` : ''}${icon('chevronDown', 'mnema-ib-chevron')}</div>${ahead && observatory ? `<div class="mnema-obs-ahead" title="${escapeHtml(ahead.note || ahead.title)}">${icon('arrowRight')}<span>${escapeHtml(t('далее · {title}', { title: ahead.title }))}</span></div>` : ''}${meter('Прогресс фазы', relationship.progress)}</summary>
+            <div class="mnema-ib-relationship-content">${relationship.behavior ? (observatory ? `<details class="mnema-obs-behavior" data-mnema-details="relationship-behavior"><summary><span>Отношение персонажа</span>${icon('chevronDown', 'mnema-ib-chevron')}</summary><p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p></details>` : `<p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p>`) : ''}
             ${relationship.nextStep ? `<div class="mnema-ib-next-step"><small>${icon('arrowRight')}Следующий шаг</small><p>${escapeHtml(relationship.nextStep)}</p></div>` : ''}
             ${ladderTrail(ladder, current)}
             <div class="mnema-ib-meters">${[['trust', 'Доверие'], ['passion', 'Страсть'], ['devotion', 'Преданность'], ['attachment', 'Привязанность']].map(([key, label]) => meter(label, relationship[key], key)).join('')}</div></div></details></section>`);
@@ -514,11 +529,11 @@ function statusRows(state, settings, peek) {
         // Заголовок раздела — над всем, план — строкой «плитка с датой | текст»,
         // праздник — отдельной плашкой на всю ширину под ним.
         const planRow = plan
-            ? `<div class="mnema-ib-reminder mnema-ib-plan-row"><div class="mnema-ib-date-tile">${date ? `<b>${date.getDate()}</b><small>${escapeHtml(date.toLocaleDateString(isRussianUi() ? 'ru-RU' : 'en-US', { month: 'short' }))}</small>` : icon('calendar')}</div><div><strong>${escapeHtml(plan.title)}</strong><small>${escapeHtml([date ? formatCalendarDate(date) : 'Дата не задана', plan.time].filter(Boolean).join(' · '))}</small>${plan.details ? `<p class="mnema-ib-note">${escapeHtml(plan.details)}</p>` : ''}</div></div>`
+            ? `<div class="mnema-ib-reminder mnema-ib-plan-row"><div class="mnema-ib-date-tile">${date ? `<b>${date.getDate()}</b><small>${escapeHtml(date.toLocaleDateString(isRussianUi() ? 'ru-RU' : 'en-US', { month: 'short' }))}</small>` : icon('calendar')}</div><div><strong>${escapeHtml(plan.title)}</strong><small>${escapeHtml([date ? formatCalendarDate(date) : t('Дата не задана'), plan.time].filter(Boolean).join(' · '))}</small>${plan.details ? `<p class="mnema-ib-note">${escapeHtml(plan.details)}</p>` : ''}</div></div>`
             : '<p class="mnema-ib-note">Планов пока нет</p>';
         rows.push(`<section class="mnema-ib-section mnema-ib-plan-section">${heading}${planRow}${holiday}</section>`);
     }
-    if (settings.trackSecrets) rows.push(secretsSection(state, peek));
+    if (settings.trackSecrets) rows.push(secretsSection(state, peek, observatory));
     return rows.join('');
 }
 
@@ -604,6 +619,7 @@ export function renderInfoblock(messageId, html) {
     if (previous && trail && previous.dataset.trailSize === trail.dataset.trailSize) {
         setTrailFocus(trail, Number(previous.dataset.trailFocus));
     }
+    mountSecretCarousels(block, existing);
     if (existing) existing.replaceWith(block);
     else element.prepend(block);
 }
