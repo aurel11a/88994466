@@ -2752,137 +2752,160 @@ html body #chat .mnema-arc-fold {
 .mnema-retry-panel button { flex: 0 0 auto; margin: 0; width: auto; }
 .mnema-retry-panel button:disabled { opacity: .5; cursor: wait; }
 
-/* A native-looking, in-flow status row: no pill, overlay, outer margin or
-   transparent spacer. The composer placement is part of the send_form itself.
-   Explicit small type/width rules protect the row from mobile theme resets. */
+/* Compact, centered, in-flow ornament. The top placement mirrors the real
+   toolbar's computed decoration; the composer uses its existing surface. */
 #mnema_interval_status {
     box-sizing: border-box !important;
     position: static !important;
     display: flex !important;
     flex: 0 0 auto !important;
     align-items: center !important;
-    justify-content: space-between !important;
-    flex-wrap: wrap !important;
-    gap: 0 8px !important;
+    justify-content: center !important;
+    flex-wrap: nowrap !important;
+    gap: 7px !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    min-height: 20px !important;
-    height: auto !important;
+    height: 22px !important;
+    min-height: 22px !important;
+    max-height: 22px !important;
     margin: 0 !important;
-    padding: 0 8px !important;
+    padding: 0 10px !important;
     border: 0 !important;
     border-radius: 0 !important;
-    background: var(--mnema-status-surface, #232227) !important;
-    color: var(--SmartThemeBodyColor, #ddd) !important;
+    background: transparent !important;
+    color: var(--mnema-status-color, var(--SmartThemeBodyColor, currentColor)) !important;
+    font-family: var(--mnema-status-font-family, inherit) !important;
     font-size: 10px !important;
-    line-height: 1.15 !important;
+    line-height: 1 !important;
     font-weight: 400 !important;
     letter-spacing: normal !important;
     text-shadow: none !important;
     box-shadow: none !important;
     font-variant-numeric: tabular-nums;
+    --mnema-interval-accent: var(--mnema-status-accent, var(--SmartThemeBodyColor, currentColor));
+    --mnema-interval-error-color: var(--SmartThemeErrorColor, var(--SmartThemeQuoteColor, currentColor));
 }
-#mnema_interval_status[hidden] { display: none !important; }
+#mnema_interval_status[hidden], #mnema_interval_status [hidden][hidden] { display: none !important; }
 #mnema_interval_status[data-placement="composer"] {
     flex: 0 0 100% !important;
     order: -1000 !important;
     grid-column: 1 / -1;
-    border-bottom: 1px solid var(--SmartThemeBorderColor, #ffffff17) !important;
-    border-radius: inherit !important;
-    border-bottom-left-radius: 0 !important;
-    border-bottom-right-radius: 0 !important;
 }
 #mnema_interval_status[data-placement="top"] {
-    border-bottom: 1px solid var(--SmartThemeBorderColor, #ffffff17) !important;
+    background-color: var(--mnema-status-background-color, var(--SmartThemeBlurTintColor, transparent)) !important;
+    background-image: var(--mnema-status-background-image, none) !important;
+    background-size: var(--mnema-status-background-size, auto) !important;
+    background-position: var(--mnema-status-background-position, center) !important;
+    background-repeat: var(--mnema-status-background-repeat, repeat) !important;
+    background-blend-mode: var(--mnema-status-background-blend-mode, normal) !important;
+    border-top: var(--mnema-status-border-top, 0) !important;
+    border-right: var(--mnema-status-border-right, 0) !important;
+    border-bottom: var(--mnema-status-border-bottom, 0) !important;
+    border-left: var(--mnema-status-border-left, 0) !important;
+    border-top-left-radius: var(--mnema-status-border-top-left-radius, 0) !important;
+    border-top-right-radius: var(--mnema-status-border-top-right-radius, 0) !important;
+    border-bottom-left-radius: var(--mnema-status-border-bottom-left-radius, 0) !important;
+    border-bottom-right-radius: var(--mnema-status-border-bottom-right-radius, 0) !important;
+    box-shadow: var(--mnema-status-box-shadow, none) !important;
+    -webkit-backdrop-filter: var(--mnema-status-backdrop-filter, none) !important;
+    backdrop-filter: var(--mnema-status-backdrop-filter, none) !important;
 }
-#mnema_interval_status .mnema-interval-main,
-#mnema_interval_status .mnema-interval-actions {
+#mnema_interval_status::before,
+#mnema_interval_status::after {
+    content: "" !important;
+    display: block !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 1px !important;
+    background: var(--mnema-interval-accent) !important;
+    opacity: .38;
+    pointer-events: none;
+}
+#mnema_interval_status .mnema-interval-main {
     display: flex !important;
-    flex: 0 0 auto !important;
+    flex: 0 1 auto !important;
     align-items: center !important;
-    gap: 5px !important;
-    width: auto !important;
-    min-width: max-content !important;
-    max-width: none !important;
-    height: auto !important;
-    padding: 0 !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
-    border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
 }
-#mnema_interval_status .mnema-interval-actions { margin-inline-start: auto !important; }
-#mnema_interval_status .mnema-interval-dot {
-    display: inline-block !important;
-    flex: 0 0 5px !important;
-    width: 5px !important;
-    min-width: 5px !important;
-    height: 5px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 50% !important;
-    background: #91a79b !important;
-}
-#mnema_interval_status[data-mode="working"] .mnema-interval-dot { background: #a7a5d6 !important; }
-#mnema_interval_status[data-mode="ready"] .mnema-interval-dot { background: #b6cba3 !important; }
-#mnema_interval_status[data-mode="error"] .mnema-interval-dot { background: #d99a66 !important; }
-#mnema_interval_status[data-mode="off"] .mnema-interval-dot { background: currentColor !important; opacity: .35; }
-#mnema_interval_status .mnema-interval-label,
-#mnema_interval_status .mnema-interval-error,
-#mnema_interval_status .mnema-interval-error > span {
+#mnema_interval_status .mnema-interval-symbol {
     display: inline-flex !important;
-    flex: 0 0 auto !important;
+    flex: 0 0 9px !important;
+    width: 9px !important;
+    height: 9px !important;
     align-items: center !important;
+    justify-content: center !important;
+    color: var(--mnema-interval-accent) !important;
+}
+#mnema_interval_status .mnema-interval-symbol svg { display: block; width: 9px; height: 9px; }
+#mnema_interval_status .mnema-interval-symbol i { display: none; font-size: 9px !important; }
+#mnema_interval_status[data-mode="error"] .mnema-interval-symbol svg { display: none; }
+#mnema_interval_status[data-mode="error"] .mnema-interval-symbol i { display: inline-block; }
+#mnema_interval_status[data-mode="off"] .mnema-interval-symbol { opacity: .35; }
+#mnema_interval_status .mnema-interval-name,
+#mnema_interval_status .mnema-interval-separator,
+#mnema_interval_status .mnema-interval-label,
+#mnema_interval_status .mnema-interval-error {
+    display: inline-block !important;
+    min-width: 0 !important;
     width: auto !important;
-    min-width: max-content !important;
-    max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    border-radius: 0 !important;
     background: transparent !important;
-    font-size: 10px !important;
-    line-height: 1.15 !important;
-    font-weight: 400 !important;
+    font: inherit !important;
     white-space: nowrap !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
+    line-height: 1 !important;
     box-shadow: none !important;
 }
-#mnema_interval_status .mnema-interval-label { opacity: .82; }
-#mnema_interval_status .mnema-interval-error { gap: 4px !important; color: #d99a66 !important; }
-#mnema_interval_status .mnema-interval-error[hidden] { display: none !important; }
-#mnema_interval_status .mnema-interval-error > i { font-size: 9px !important; }
+#mnema_interval_status .mnema-interval-name { color: var(--mnema-interval-accent) !important; }
+#mnema_interval_status .mnema-interval-separator { opacity: .55; }
+#mnema_interval_status .mnema-interval-label { opacity: .82; overflow: hidden; text-overflow: ellipsis; }
+#mnema_interval_status .mnema-interval-error {
+    cursor: pointer;
+    height: 20px !important;
+    min-height: 0 !important;
+    color: var(--mnema-interval-error-color) !important;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
 #mnema_interval_status .mnema-interval-restart {
     box-sizing: border-box !important;
     appearance: none !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    flex: 0 0 24px !important;
-    width: 24px !important;
-    height: 22px !important;
+    flex: 0 0 22px !important;
+    width: 22px !important;
+    height: 20px !important;
     min-width: 0 !important;
     min-height: 0 !important;
-    max-width: 24px !important;
+    max-width: 22px !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 3px !important;
     box-shadow: none !important;
     background: transparent !important;
-    color: inherit !important;
+    color: var(--mnema-interval-accent) !important;
     font-size: 10px !important;
     cursor: pointer;
-    opacity: .72;
+    opacity: .8;
 }
+#mnema_interval_status[data-mode="error"] .mnema-interval-symbol,
+#mnema_interval_status[data-mode="error"] .mnema-interval-restart { color: var(--mnema-interval-error-color) !important; }
 #mnema_interval_status .mnema-interval-restart > i { font-size: 10px !important; line-height: 1 !important; }
 #mnema_interval_status .mnema-interval-restart:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent) !important; }
 #mnema_interval_status .mnema-interval-restart:disabled { opacity: .35; cursor: default; }
-#mnema_interval_status .mnema-interval-restart:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
+#mnema_interval_status button:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
     #mnema_interval_status .mnema-interval-restart .fa-spin { animation: none; }
 }
