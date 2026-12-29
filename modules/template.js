@@ -344,6 +344,36 @@ export function popupHtml() {
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_pin_story_date" type="checkbox"> <span><strong>Дата и время в последних сообщениях</strong><small>В запросе к основной модели каждое из трёх последних сообщений начинается со строки с сюжетной датой и временем, чтобы модель не меняла дату. Сам чат не меняется</small></span></label>
                                 <label class="mnema-check mnema-glass-card"><input id="mnema_infoblock" type="checkbox"> <span><strong>Режим «инфоблок»</strong><small>Основная модель дописывает метку сцены, Mnema превращает её в плашку под сообщением и вырезает метку из контекста</small></span></label>
                             </div>
+                            <div class="mnema-settings-section mnema-glass-card mnema-memory-health">
+                                <div class="mnema-health-heading"><strong><i class="fa-solid fa-heart-pulse"></i> Состояние памяти</strong><span id="mnema_memory_badge" class="mnema-health-badge">Не проверено</span></div>
+                                <div class="mnema-health-metrics">
+                                    <div><small>Память в контексте</small><strong id="mnema_memory_size">—</strong></div>
+                                    <div><small>Рост с прошлой проверки</small><strong id="mnema_memory_growth">—</strong></div>
+                                </div>
+                                <div id="mnema_memory_report" class="mnema-hint" aria-live="polite">Проверка ищет раздувание сводок и лишние записи, а не ограничивает длину истории.</div>
+                                <div class="mnema-health-actions">
+                                    <button id="mnema_memory_check" class="menu_button" type="button"><i class="fa-solid fa-magnifying-glass"></i> Проверить память</button>
+                                    <button id="mnema_memory_fix" class="menu_button" type="button" disabled><i class="fa-solid fa-wand-magic-sparkles"></i> Исправить память</button>
+                                </div>
+                                <small id="mnema_memory_checked" class="mnema-hint"></small>
+                                <div id="mnema_memory_options" class="mnema-health-preview" hidden>
+                                    <strong>Что исправить?</strong>
+                                    <label class="mnema-check"><input id="mnema_memory_duplicates" type="checkbox" checked><span>Убрать точные повторы в сводках</span></label>
+                                    <label class="mnema-check"><input id="mnema_memory_compress" type="checkbox" checked><span>Сжать раздутые сводки (ИИ)</span></label>
+                                    <label class="mnema-check"><input id="mnema_memory_facts" type="checkbox"><span>Проверить важность фактов (ИИ)</span></label>
+                                    <p class="mnema-hint">Ничего не изменится до подтверждения. За один запуск можно сжать до 6 арок.</p>
+                                    <button id="mnema_memory_prepare" class="menu_button" type="button">Подготовить изменения</button>
+                                </div>
+                                <div id="mnema_memory_preview" class="mnema-health-preview" hidden>
+                                    <strong>Предпросмотр изменений</strong>
+                                    <div id="mnema_memory_changes"></div>
+                                    <p class="mnema-hint">Перед сохранением будет скачана резервная копия изменяемой памяти.</p>
+                                    <div class="mnema-health-actions">
+                                        <button id="mnema_memory_cancel" class="menu_button" type="button">Отмена</button>
+                                        <button id="mnema_memory_apply" class="menu_button" type="button">Сохранить выбранное</button>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="mnema-settings-section">
                                 <button id="mnema_sections_toggle" type="button" class="mnema-section-disclosure" data-mnema-disclosure="mnema_sections_body" aria-expanded="false" aria-controls="mnema_sections_body"><span>Разделы</span><i class="fa-solid fa-chevron-down"></i></button>
                                 <div id="mnema_sections_body" class="mnema-toggle-grid mnema-disclosure-body" hidden>
