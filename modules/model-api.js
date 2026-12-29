@@ -57,6 +57,9 @@ function extractText(value) {
     return '';
 }
 
+// Keep truncation distinguishable from HTTP errors, timeouts and malformed JSON.
+export class OutputTokenLimitError extends Error {}
+
 export function readModelResponse(data) {
     if (data?.error || data?.errors) {
         const error = data.error || data.errors;
@@ -64,7 +67,7 @@ export function readModelResponse(data) {
     }
     const choice = data?.choices?.[0];
     const reason = choice?.finish_reason || data?.stop_reason || data?.candidates?.[0]?.finishReason;
-    if (['length', 'max_tokens', 'MAX_TOKENS'].includes(reason)) throw new Error('Ответ обрезан по лимиту выходных токенов (' + reason + ')');
+    if (['length', 'max_tokens', 'MAX_TOKENS'].includes(reason)) throw new OutputTokenLimitError('Ответ обрезан по лимиту выходных токенов (' + reason + ')');
     const text = extractText(choice) || extractText(data?.candidates?.[0]?.content) || extractText(data);
     if (!text.trim()) throw new Error('API вернул пустой текст' + (reason ? ' (' + reason + ')' : ''));
     return text.trim();
@@ -92,7 +95,27 @@ export async function requestModel(messages, settings, maxTokens = 1000, label =
     } catch (error) {
         const detail = safeDetails([error?.message || error, error?.cause?.message].filter(Boolean).join(' — '), settings);
         debugLog('error', label, `${Math.round(performance.now() - started)} ms · ${detail}`);
+        if (error instanceof OutputTokenLimitError) throw new OutputTokenLimitError(detail);
         throw new Error(detail);
+    }
+}
+
+// Only opt-in callers retry; do not silently repeat unrelated failed requests.
+// A complete response is still required before anything can be applied.
+export async function requestJsonWithOutputRetry(messages, settings, initialTokens, label, canContinue = () => true) {
+    const budgets = [...new Set([initialTokens, 8192, 16384].filter(n => n >= initialTokens))];
+    for (let i = 0; i < budgets.length; i++) {
+        if (!canContinue()) return null;
+        try {
+            return parseJsonResponse(await requestModel(messages, settings, budgets[i], label));
+        } catch (error) {
+            if (!(error instanceof OutputTokenLimitError)) throw error;
+            if (!canContinue()) return null;
+            if (i === budgets.length - 1) {
+                throw new OutputTokenLimitError(`${error.message} — повтор до ${budgets[i]} токенов не помог. Проверьте лимит модели или профиля подключения.`);
+            }
+            debugLog('warn', label, `Output limit reached; retrying only this request: ${budgets[i]} → ${budgets[i + 1]} tokens`);
+        }
     }
 }
 
