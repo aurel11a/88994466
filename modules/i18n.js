@@ -4,6 +4,8 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 // источник) нам не подходит: держим свой словарь RU→EN. Русская локаль отдаёт
 // строки как есть, любая другая — перевод.
 const EN = {
+    'Обсерватория': 'Observatory',
+    'Астролябия · медная гравировка · без фона': 'Astrolabe · copper engraving · no background',
     "Состояние памяти": "Memory health",
     "Не проверено": "Not checked",
     "Память в контексте": "Memory in context",
