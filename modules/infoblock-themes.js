@@ -1,6 +1,7 @@
 import { escapeHtml } from './utils.js';
 import { icon } from './icons.js';
 import { observatoryClock } from './observatory-art.js';
+import { t } from './i18n.js';
 
 export const INFOBLOCK_THEMES = [
     { id: 'classic', name: 'Компактный', description: 'Ярлык слева, значение справа · одна колонка' },
@@ -27,7 +28,7 @@ export function themedInfoblockHeader(theme, scene, dateText, live = false) {
     if (theme === 'classic') return null;
     const clock = escapeHtml(scene.clock || '··:··');
     const place = escapeHtml(scene.location || 'Место не указано');
-    const weather = escapeHtml([scene.indoor === true ? 'внутри' : scene.indoor === false ? 'снаружи' : '', scene.weather, Number.isFinite(scene.temperature) ? `${scene.temperature}°` : ''].filter(Boolean).join(' · '));
+    const weather = escapeHtml([scene.indoor === true ? t('внутри') : scene.indoor === false ? t('снаружи') : '', scene.weather, Number.isFinite(scene.temperature) ? `${scene.temperature}°` : ''].filter(Boolean).join(' · '));
     const date = escapeHtml(dateText);
     // Часы и дата лежат в общей обёртке: иначе капсула локации, растянутая на
     // всю ширину, раздувает колонки грида и центрировать пару нечем.
@@ -39,8 +40,8 @@ export function themedInfoblockHeader(theme, scene, dateText, live = false) {
             ${date ? `<span class="mnema-obs-date">${date}</span>` : ''}
             <div class="mnema-ib-clock-face">${clock}</div>
             <strong class="mnema-obs-place">${place}</strong>
-            ${weather ? `<small class="mnema-obs-weather">${weather}</small>` : ''}
         </div>
+        ${weather ? `<small class="mnema-obs-weather">${weather}</small>` : ''}
         ${live ? `<span class="mnema-obs-disclosure">${icon('chevronDown', 'mnema-ib-chevron')}</span>` : ''}
     </div>`;
     if (theme === 'frost') return `<div class="mnema-ib-head mnema-ib-frost-head"><div class="mnema-ib-frost-place">${icon('location')}<strong>${place}</strong></div><div class="mnema-ib-clock-face">${clock}</div><div class="mnema-ib-frost-meta"><span>${date}</span><small>${weather}</small></div></div>`;
