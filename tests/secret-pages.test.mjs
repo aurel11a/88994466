@@ -17,7 +17,7 @@ test('selection follows identity after reordering and falls back when hidden', (
     assert.equal(secretPageIndex([],undefined),0);
 });
 function mockCarousel(owner, keys) {
-    const pages = keys.map(key => ({ dataset:{secretPage:key},hidden:false }));
+    const pages = keys.map(key => ({ dataset:{secretPage:key},hidden:false,detail:{open:false},querySelector(){return this.detail;} }));
     const count = {textContent:''};
     const nav = [-1,1].map(n => ({dataset:{secretNav:String(n)},disabled:false,addEventListener(type,fn){this[type]=fn;}}));
     const viewport = {addEventListener(type,fn){this[type]=fn;}};
@@ -55,4 +55,22 @@ test('render replacement retains visible identity and arrow/swipe operate on onl
     nextA.viewport.pointercancel();
     nextA.viewport.pointerup({pointerId:2,clientX:180,clientY:20});
     assert.equal(nextA.dataset.secretIndex,'2');
+});
+
+test('leaving an expanded card restores its compact height; a swipe does not trigger a tap', () => {
+    const carousel=mockCarousel('user',['a','b']);
+    mountSecretCarousels({querySelectorAll:()=>[carousel]});
+    carousel.pages[0].detail.open=true;
+    carousel.viewport.pointerdown({isPrimary:true,pointerType:'touch',pointerId:1,clientX:120,clientY:20});
+    carousel.viewport.pointerup({pointerId:1,clientX:50,clientY:25});
+    assert.equal(carousel.pages[0].detail.open,false);
+    assert.equal(carousel.pages[1].hidden,false);
+    let stopped=false;
+    carousel.viewport.click({detail:1,preventDefault(){stopped=true;},stopPropagation(){}});
+    assert.equal(stopped,true);
+    stopped=false;
+    carousel.viewport.pointerdown({isPrimary:true,pointerType:'touch',pointerId:2,clientX:50,clientY:20});
+    carousel.viewport.pointerup({pointerId:2,clientX:51,clientY:20});
+    carousel.viewport.click({detail:1,preventDefault(){stopped=true;},stopPropagation(){}});
+    assert.equal(stopped,false);
 });
