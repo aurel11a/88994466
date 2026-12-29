@@ -2926,3 +2926,21 @@ html body #chat .mnema-arc-fold {
     .mnema-fact-card p { flex-basis: 100%; }
     .mnema-fact-card .mnema-fact-tools { margin-left: auto; }
 }
+
+/* Memory health: inherit the popup palette and existing button/card styling. */
+.mnema-memory-health { min-width: 0; gap: 12px; }
+.mnema-health-heading, .mnema-health-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mnema-health-heading { justify-content: space-between; }
+.mnema-health-heading i { color: var(--mnema-accent); margin-inline-end: 4px; }
+.mnema-health-badge { border: 1px solid var(--mnema-border); border-radius: 999px; padding: 3px 8px; font-size: 11px; color: var(--mnema-muted); }
+.mnema-health-badge[data-warning="true"] { color: var(--mnema-accent); border-color: var(--mnema-accent); }
+.mnema-health-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.mnema-health-metrics > div { display: grid; gap: 4px; min-width: 0; }
+.mnema-health-metrics small { color: var(--mnema-muted); }
+.mnema-health-metrics strong { font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mnema-health-actions > button { flex: 1 1 120px; white-space: normal; height: auto; }
+.mnema-health-preview:not([hidden]) { display: grid; gap: 9px; border-top: 1px solid var(--mnema-border-soft); padding-top: 12px; }
+.mnema-health-preview .mnema-check { min-width: 0; }
+.mnema-health-change { padding: 8px 0; border-bottom: 1px solid var(--mnema-border-soft); overflow-wrap: anywhere; }
+.mnema-health-change details { margin: 6px 0 0 23px; }
+.mnema-health-change p { white-space: pre-wrap; max-height: 220px; overflow: auto; }
