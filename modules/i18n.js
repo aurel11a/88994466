@@ -6,6 +6,12 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 const EN = {
     'Важное': 'Important facts',
     'Факты, которые остаются в памяти после закрытия и объединения арок. Проверяются при каждом анализе интервала.': 'Facts that remain in memory after arcs close or merge. Checked during every interval analysis.',
+    'Только ключевые факты канона, которые останутся важными через месяцы. Не пересказ сводок. Защитите нужные записи замочком перед ревизией.': 'Only key canon facts that still matter months later. Not a summary. Lock any facts you want to protect before reviewing.',
+    'Убрать лишнее': 'Review facts',
+    'Проверяю важность фактов…': 'Reviewing fact importance…',
+    'Не удалось проверить важные факты. Изменения не сохранены.': 'Could not review facts. No changes were saved.',
+    'Лишних фактов не найдено.': 'No unnecessary facts found.',
+    'Удалить {n} лишних фактов? Защищённые записи и сводки не изменятся.': 'Remove {n} unnecessary facts? Locked facts and summaries will stay unchanged.',
     'Добавить факт': 'Add fact',
     'Из прошлых сводок': 'From past summaries',
     'Важный факт': 'Important fact',
