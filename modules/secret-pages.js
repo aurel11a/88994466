@@ -15,7 +15,15 @@ export function setSecretPage(carousel, index) {
     if (!pages.length) return;
     const active = clampSecretPage(index, pages.length);
     carousel.dataset.secretIndex = String(active);
-    pages.forEach((page, i) => { page.hidden = i !== active; });
+    pages.forEach((page, i) => {
+        page.hidden = i !== active;
+        // Switching pages should always return the previous card to its
+        // compact height, even after the user opened the full description.
+        if (page.hidden) {
+            const detail = page.querySelector?.('.mnema-obs-secret-detail');
+            if (detail) detail.open = false;
+        }
+    });
     const readout = carousel.querySelector('[data-secret-page-count]');
     if (readout) readout.textContent = `${active + 1} / ${pages.length}`;
     carousel.querySelectorAll('[data-secret-nav]').forEach(button => {
@@ -40,7 +48,9 @@ export function mountSecretCarousels(block, previousBlock) {
         const viewport = carousel.querySelector('.mnema-ib-secret-pages');
         if (!viewport || pages.length < 2) return;
         let start = null;
+        let suppressClickUntil = 0;
         viewport.addEventListener('pointerdown', event => {
+            suppressClickUntil = 0;
             if (!event.isPrimary || !['touch', 'pen'].includes(event.pointerType)) return;
             start = { id: event.pointerId, x: event.clientX, y: event.clientY };
         });
@@ -49,7 +59,18 @@ export function mountSecretCarousels(block, previousBlock) {
             if (!start || event.pointerId !== start.id) return;
             const direction = secretSwipeDirection(event.clientX - start.x, event.clientY - start.y);
             start = null;
-            if (direction) setSecretPage(carousel, Number(carousel.dataset.secretIndex) + direction);
+            if (direction) {
+                suppressClickUntil = Date.now() + 350;
+                setSecretPage(carousel, Number(carousel.dataset.secretIndex) + direction);
+            }
         });
+        // Do not let a synthetic click following a swipe open the new card.
+        // Keyboard activation (detail=0) and the next deliberate tap still work.
+        viewport.addEventListener('click', event => {
+            if (event.detail > 0 && Date.now() < suppressClickUntil) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }, true);
     });
 }
