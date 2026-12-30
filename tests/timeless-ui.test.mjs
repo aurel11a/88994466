@@ -60,3 +60,12 @@ test('Timeless uses the paged secret dossier and a collapsed character behavior 
  assert.match(css,/\[data-ib-theme="timeless"\] \.mnema-ib-secret-pages > li\[hidden\] \{ display:none!important; \}/);
  assert.match(css,/\.mnema-timeless-behavior:not\(\[open\]\) > \.mnema-timeless-behavior-copy \{ display:none!important; \}/);
 });
+test('the date is flanked by balanced rules and the location and instruments are centered',async()=>{
+ const html=timelessHeader({date:'1998-01-05',location:'London',clock:'13:01',weather:'Overcast',temperature:-1},true);
+ assert.match(html,/mnema-timeless-line-start" aria-hidden="true"><\/span><span class="mnema-timeless-date-copy">[\s\S]*?<\/span><span class="mnema-timeless-line" aria-hidden="true"><\/span>/);
+ const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
+ assert.match(css,/\.mnema-timeless-dateline\s*\{[^}]*justify-content:center;[^}]*min-height:var\(--timeless-date-band\)/);
+ assert.match(css,/\.mnema-timeless-impression::before\s*\{[^}]*top:calc\(var\(--timeless-date-band\) \/ 2\)/);
+ assert.match(css,/\.mnema-timeless-local\s*\{[^}]*text-align:center;/);
+ assert.match(css,/\.mnema-timeless-weather\s*\{[^}]*width:fit-content;[^}]*justify-self:center;/);
+});

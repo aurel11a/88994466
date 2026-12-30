@@ -3300,27 +3300,29 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
     font-size: .88em;
 }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head {
+    --timeless-date-band:2.55em;
     display:grid; grid-template-columns:clamp(54px,4.7em,84px) minmax(0,1fr);
     align-items:start; gap:.35em .65em; padding:.35em .1em .45em;
 }
 .mnema-timeless-impression { position:relative; min-width:0; align-self:start; isolation:isolate; }
 .mnema-timeless-impression::before {
-    content:''; position:absolute; inset-inline:-.12em -.35em; top:50%;
+    content:''; position:absolute; inset-inline:-.12em -.35em; top:calc(var(--timeless-date-band) / 2); transform:translateY(-50%);
     height:4px; border-block:1px solid var(--timeless-wax); opacity:.5; pointer-events:none; z-index:-1;
 }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-inscription { gap:.28em; }
-.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-dateline { gap:.12em .36em; align-items:center; padding-top:.35em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-dateline { gap:.12em .36em; align-items:center; justify-content:center; flex-wrap:nowrap; min-height:var(--timeless-date-band); }
+.mnema-timeless-date-copy { display:flex; flex:0 1 auto; flex-wrap:wrap; justify-content:center; align-items:center; min-width:0; gap:.12em .36em; }
 .mnema-timeless-flourish { font-size:.72em; line-height:1; color:var(--timeless-wax); flex:none; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.55em; font-weight:400; line-height:1.15; letter-spacing:-.03em; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { color:var(--timeless-wax); letter-spacing:.015em; font-size:1.9em; line-height:1.05; font-style:italic; font-weight:400; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line {
-    height:4px; min-width:0; flex:1 1 .6em; background:transparent;
+    height:4px; min-width:0; flex:1 1 0; background:transparent;
     border-block:1px solid var(--timeless-wax); opacity:.5; box-sizing:border-box;
 }
-.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-local { font-size:.88em; font-style:normal; letter-spacing:.01em; line-height:1.3; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-local { font-size:.88em; font-style:normal; letter-spacing:.01em; line-height:1.3; text-align:center; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-weather {
     display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:.25em .6em;
-    min-width:0; color:inherit; font-size:.78em; line-height:1.15; margin-top:.12em;
+    min-width:0; width:fit-content; max-width:100%; justify-self:center; color:inherit; font-size:.78em; line-height:1.15; margin-top:.12em;
 }
 .mnema-timeless-clock-reading,.mnema-timeless-climate { display:flex; align-items:center; gap:.38em; min-width:0; }
 .mnema-timeless-weather > :only-child { grid-column:1 / -1; }
@@ -3336,7 +3338,8 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-timeless-climate-copy { display:grid; gap:.08em; min-width:0; }
 .mnema-timeless-condition { font-size:.88em; font-style:italic; opacity:.72; overflow-wrap:anywhere; }
 .mnema-timeless-climate-copy > .mnema-timeless-condition:only-child { font-size:1em; }
-.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-meta { font-size:.72em; line-height:1.3; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-meta { font-size:.72em; line-height:1.3; justify-content:center; text-align:center; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-return { text-align:center; }
 .mnema-ib[data-ib-theme="timeless"] :is(button,span).mnema-timeless-seal {
     display:block !important; position:relative !important; box-sizing:border-box !important;
     appearance:none !important; -webkit-appearance:none !important;
@@ -3399,16 +3402,17 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column { background:transparent!important; border:0!important; border-radius:0!important; padding:.4em 0; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret { background:transparent!important; border:0!important; box-shadow:none!important; }
 @container mnemaib (max-width: 340px) {
-    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { grid-template-columns:54px minmax(0,1fr); gap:.35em .5em; }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:2.2em; grid-template-columns:54px minmax(0,1fr); gap:.35em .5em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.36em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { font-size:1.62em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line { flex-basis:0; }
 }
 @container mnemaib (max-width: 245px) {
-    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { grid-template-columns:42px minmax(0,1fr); }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:1.85em; grid-template-columns:42px minmax(0,1fr); }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.16em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { font-size:1.36em; }
-    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-weather { grid-template-columns:minmax(0,1fr); }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-weather { grid-template-columns:minmax(0,1fr); justify-items:center; }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line { display:none; }
     .mnema-timeless-clock-reading + .mnema-timeless-climate { border:0; padding:0; }
 }
 #chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-seal {

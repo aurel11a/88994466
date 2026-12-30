@@ -61,7 +61,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.3';
+const MNEMA_VERSION = '0.10.4';
 let settings;
 let processing = false;
 let chatEpoch = 0;
