@@ -18,14 +18,17 @@ export function timelessSample() {
 export function timelessHeader(scene, live = false) {
     const time=normalizeTimeless(scene.timeless);
     const date=dateParts(time.current.date||scene.date);
-    const line=[time.current.place||scene.location,time.current.clock||scene.clock,scene.weather,Number.isFinite(scene.temperature)?scene.temperature+'°':''].filter(Boolean).join(' · ');
+    const place=time.current.place||scene.location;
+    const clock=time.current.clock||scene.clock;
+    const weather=[scene.weather,Number.isFinite(scene.temperature)?scene.temperature+'°':''].filter(Boolean).join(' · ');
     const origin=stamp(time.origin);
     const era=time.context.era;
     // The seal is a real translucent asset; no image contains story text.
     const seal = live ? '<button type="button" class="mnema-timeless-seal" data-timeless-seal title="'+e(t('Журнал путешествий'))+'" aria-label="'+e(t('Журнал путешествий'))+'">'+sealArt+'</button>' : '<span class="mnema-timeless-seal">'+sealArt+'</span>';
     return '<div class="mnema-ib-head mnema-timeless-head"><div class="mnema-timeless-inscription">'+
         '<div class="mnema-timeless-dateline">'+(date.day?'<span class="mnema-timeless-day">'+e(date.day)+'</span><span class="mnema-timeless-year">'+e(date.year)+'</span>':'<span class="mnema-timeless-day">'+e(t('Дата не задана'))+'</span>')+'<span class="mnema-timeless-line" aria-hidden="true"></span></div>'+
-        (line?'<div class="mnema-timeless-local" data-mnema-story-text>'+e(line)+'</div>':'')+
+        (place?'<div class="mnema-timeless-local" data-mnema-story-text>'+e(place)+'</div>':'')+
+        (clock||weather?'<div class="mnema-timeless-weather">'+(clock?'<time>'+e(clock)+'</time>':'')+(weather?'<span data-mnema-story-text>'+e(weather)+'</span>':'')+'</div>':'')+
         (origin||era?'<div class="mnema-timeless-meta">'+(origin?'<span><em>'+e(t('Исходное время'))+':</em> <span data-mnema-story-text>'+e(origin)+'</span></span>':'')+(era?'<span data-mnema-story-text>'+e(era)+'</span>':'')+'</div>':'')+
         (time.returnAt?'<small class="mnema-timeless-return">'+e(t('Возвращение'))+': <span data-mnema-story-text>'+e(time.returnAt)+'</span></small>':'')+
         '</div>'+seal+'</div>';
@@ -47,12 +50,31 @@ function ledgerEntry(f) {
 }
 export function timelessSectionsHtml(value) {
     const time=normalizeTimeless(value);
-    const details=(key,label,html)=>'<details class="mnema-timeless-section" data-mnema-details="'+key+'"><summary>'+e(t(label))+'</summary>'+html+'</details>';
     const empty=label=>'<p class="mnema-timeless-empty">'+e(t(label))+'</p>';
     const info=Object.entries(time.context).filter(([k,v])=>labels[k]&&v);
-    return '<section class="mnema-ib-section mnema-timeless-sections">'+
-        details('timeless-context','Исторический контекст',info.length?'<p class="mnema-timeless-hint">'+e(t('Справка от модели, не проверенный источник и не знания персонажей.'))+'</p><dl>'+info.map(([k,v])=>'<dt>'+e(t(labels[k]))+'</dt><dd data-mnema-story-text>'+e(v)+'</dd>').join('')+'</dl>':empty('Исторический контекст появится после анализа.'))+
-        details('timeless-journal','Журнал путешествий',time.jumps.length?'<ol class="mnema-timeless-journal">'+time.jumps.slice().reverse().map(journalEntry).join('')+'</ol>':empty('Переходов пока нет.'))+
-        details('timeless-ledger','Память путешественников',time.facts.length?'<ul class="mnema-timeless-journal">'+time.facts.slice().reverse().map(ledgerEntry).join('')+'</ul>':empty('Темпоральных записей пока нет.'))+
-        '</section>';
+    const tabs=[
+        ['context','Исторический контекст',info.length?'<p class="mnema-timeless-hint">'+e(t('Справка от модели, не проверенный источник и не знания персонажей.'))+'</p><dl>'+info.map(([k,v])=>'<dt>'+e(t(labels[k]))+'</dt><dd data-mnema-story-text>'+e(v)+'</dd>').join('')+'</dl>':empty('Исторический контекст появится после анализа.')],
+        ['journal','Журнал путешествий',time.jumps.length?'<ol class="mnema-timeless-journal">'+time.jumps.slice().reverse().map(journalEntry).join('')+'</ol>':empty('Переходов пока нет.')],
+        ['ledger','Память путешественников',time.facts.length?'<ul class="mnema-timeless-journal">'+time.facts.slice().reverse().map(ledgerEntry).join('')+'</ul>':empty('Темпоральных записей пока нет.')],
+    ];
+    const short={context:'История',journal:'Переходы',ledger:'Память'};
+    return '<section class="mnema-ib-section mnema-timeless-sections" data-timeless-view=""><div class="mnema-timeless-tabs" role="group" aria-label="'+e(t('Журнал путешествий'))+'">'+
+        tabs.map(([key,label])=>'<button type="button" class="mnema-timeless-tab" data-timeless-tab="'+key+'" title="'+e(t(label))+'" aria-label="'+e(t(label))+'" aria-expanded="false">'+e(t(short[key]))+'</button>').join('')+'</div>'+
+        tabs.map(([key,,body])=>'<div class="mnema-timeless-panel" data-timeless-panel="'+key+'" hidden>'+body+'</div>').join('')+'</section>';
+}
+export function selectTimelessTab(root,key) {
+    if (!root) return;
+    const valid=['context','journal','ledger'].includes(key)?key:'';
+    root.dataset.timelessView=valid;
+    root.querySelectorAll('[data-timeless-tab]').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.timelessTab===valid)));
+    root.querySelectorAll('[data-timeless-panel]').forEach(panel=>panel.hidden=panel.dataset.timelessPanel!==valid);
+}
+export function mountTimelessTabs(block, previous) {
+    const root=block.querySelector('[data-timeless-view]');
+    if (!root) return;
+    selectTimelessTab(root,previous?.querySelector('[data-timeless-view]')?.dataset.timelessView);
+    root.querySelectorAll('[data-timeless-tab]').forEach(button=>button.addEventListener('click',()=>{
+        const key=button.dataset.timelessTab;
+        selectTimelessTab(root,root.dataset.timelessView===key?'':key);
+    }));
 }

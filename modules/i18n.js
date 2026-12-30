@@ -4,6 +4,9 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 // источник) нам не подходит: держим свой словарь RU→EN. Русская локаль отдаёт
 // строки как есть, любая другая — перевод.
 const EN = {
+    'История': 'History',
+    'Переходы': 'Journeys',
+    'Память': 'Memory',
     'Исходная дата': 'Origin date',
     'Исходное место': 'Origin location',
     'Дата назначения': 'Destination date',

@@ -1,5 +1,5 @@
 import { timelessActive, applyTimelessScene, normalizeTimeless } from './timeless.js';
-import { timelessSectionsHtml } from './timeless-ui.js';
+import { timelessSectionsHtml, mountTimelessTabs, selectTimelessTab } from './timeless-ui.js';
 import { infoblockTheme, themedInfoblockHeader } from './infoblock-themes.js';
 import { observatoryGauge } from './observatory-art.js';
 import { mountSecretCarousels } from './secret-pages.js';
@@ -528,9 +528,14 @@ function holidayLine(state, names) {
 function statusRows(state, settings, peek) {
     const rows = [];
     const observatory = infoblockTheme(settings.infoblockTheme) === 'observatory';
+    const timeless = infoblockTheme(settings.infoblockTheme) === 'timeless';
+    const fold = (key,label,content,preview='') => '<details class="mnema-timeless-fold" data-mnema-details="timeless-'+key+'"><summary><span>'+escapeHtml(t(label))+'</span>'+(preview?'<small data-mnema-story-text>'+escapeHtml(preview)+'</small>':'')+icon('chevronDown','mnema-ib-chevron')+'</summary>'+content+'</details>';
     const names = { char: getContext()?.name2 || t('Персонаж'), user: getContext()?.name1 || t('Персона') };
     const outfits = [[getContext()?.name2 || '{{char}}', state.world.characterOutfit], [getContext()?.name1 || '{{user}}', state.world.userOutfit]].filter(([, outfit]) => outfit);
-    if (outfits.length) rows.push(`<section class="mnema-ib-section mnema-ib-outfits"><h6>${icon('shirt')} Одежда</h6><ul class="mnema-ib-list">${outfits.map(([name, outfit]) => `<li><b>${escapeHtml(name)}</b><span>${escapeHtml(outfit)}</span></li>`).join('')}</ul></section>`);
+    if (outfits.length) {
+        const content=`<ul class="mnema-ib-list">${outfits.map(([name, outfit]) => `<li><b>${escapeHtml(name)}</b><span>${escapeHtml(outfit)}</span></li>`).join('')}</ul>`;
+        rows.push(`<section class="mnema-ib-section mnema-ib-outfits">${timeless ? fold('outfits','Одежда',content) : `<h6>${icon('shirt')} Одежда</h6>${content}`}</section>`);
+    }
     if (settings.trackHealth) {
         const health = state.health;
         // Критическое состояние обозначаем значком при подписи, а не строкой
@@ -561,7 +566,7 @@ function statusRows(state, settings, peek) {
             <div class="mnema-ib-meters">${[['trust', 'Доверие'], ['passion', 'Страсть'], ['devotion', 'Преданность'], ['attachment', 'Привязанность']].map(([key, label]) => meter(label, relationship[key], key)).join('')}</div></div></details></section>`);
     }
     if (settings.trackPeople && state.cast?.length) {
-        rows.push(`<section class="mnema-ib-section mnema-ib-people"><h6>${icon('users')} ${escapeHtml(t('Люди'))}</h6>${castPanel(state, names)}</section>`);
+        rows.push(`<section class="mnema-ib-section mnema-ib-people">${timeless ? fold('people','Люди',castPanel(state,names)) : `<h6>${icon('users')} ${escapeHtml(t('Люди'))}</h6>${castPanel(state, names)}`}</section>`);
     }
     if (settings.trackCalendar) {
         const plan = nearestStoryPlan(state.calendar, state.world.clock);
@@ -575,7 +580,7 @@ function statusRows(state, settings, peek) {
         const planRow = plan
             ? `<div class="mnema-ib-reminder mnema-ib-plan-row"><div class="mnema-ib-date-tile">${date ? `<b>${date.getDate()}</b><small>${escapeHtml(date.toLocaleDateString(isRussianUi() ? 'ru-RU' : 'en-US', { month: 'short' }))}</small>` : icon('calendar')}</div><div><strong>${escapeHtml(plan.title)}</strong><small>${escapeHtml([date ? formatCalendarDate(date) : t('Дата не задана'), plan.time].filter(Boolean).join(' · '))}</small>${plan.details ? `<p class="mnema-ib-note">${escapeHtml(plan.details)}</p>` : ''}</div></div>`
             : '<p class="mnema-ib-note">Планов пока нет</p>';
-        rows.push(`<section class="mnema-ib-section mnema-ib-plan-section">${heading}${planRow}${holiday}</section>`);
+        rows.push(`<section class="mnema-ib-section mnema-ib-plan-section">${timeless ? fold('plans','Ближайший план',heading+planRow+holiday,plan?.title||'') : heading+planRow+holiday}</section>`);
     }
     if (settings.trackSecrets) rows.push(secretsSection(state, peek, observatory));
     return rows.join('');
@@ -664,12 +669,16 @@ export function renderInfoblock(messageId, html) {
         setTrailFocus(trail, Number(previous.dataset.trailFocus));
     }
     mountSecretCarousels(block, existing);
+    mountTimelessTabs(block,existing);
     const seal = block.querySelector('[data-timeless-seal]');
     if (seal && block.classList.contains('mnema-ib-live')) seal.addEventListener('click', event => {
         event.preventDefault(); event.stopPropagation();
         const scene = block.querySelector('details[data-mnema-details=scene]');
-        const journal = block.querySelector('details[data-mnema-details=timeless-journal]');
-        if (scene && journal) { const open = !scene.open || !journal.open; scene.open = true; journal.open = open; }
+        const journal = block.querySelector('[data-timeless-view]');
+        if (scene && journal) {
+            const open = !scene.open || journal.dataset.timelessView!=='journal';
+            scene.open = true; selectTimelessTab(journal,open?'journal':'');
+        }
     });
     if (existing) existing.replaceWith(block);
     else element.prepend(block);

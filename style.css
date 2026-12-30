@@ -3291,3 +3291,99 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 }
 
 .mnema-ib[data-ib-theme=timeless] .mnema-timeless-sections { background:transparent; border:0; border-radius:0; padding:0; }
+
+/* Timeless mobile refinement: a wax impression, not a styled host button.
+   Host custom skins often apply !important button borders and padding. */
+.mnema-ib[data-ib-theme="timeless"] {
+    --timeless-wax: var(--mnema-timeless-pigment, var(--SmartThemeQuoteColor, currentColor));
+    --ib-accent: var(--timeless-wax);
+    font-size: .88em;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head {
+    display: grid; grid-template-columns: minmax(0,1fr) clamp(58px,4.7em,84px);
+    align-items: start; gap: .45em .7em; padding: .35em .1em .45em;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-inscription { gap:.18em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-dateline { gap:.22em .55em; align-items:baseline; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.75em; font-weight:400; line-height:1.08; letter-spacing:-.03em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { color:var(--timeless-wax); letter-spacing:.16em; font-size:.84em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line { height:1px; min-width:0; flex:1 1 1em; background:var(--timeless-wax); opacity:.38; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-local { font-size:.88em; font-style:normal; letter-spacing:.01em; line-height:1.35; }
+.mnema-timeless-weather { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3em .65em; color:inherit; font-size:.77em; opacity:.72; line-height:1.25; }
+.mnema-timeless-weather time { font-variant-numeric:tabular-nums; color:inherit; text-shadow:none; }
+.mnema-timeless-weather time + span { border-inline-start:1px solid color-mix(in srgb,currentColor 35%,transparent); padding-inline-start:.6em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-meta { font-size:.72em; line-height:1.3; }
+.mnema-ib[data-ib-theme="timeless"] :is(button,span).mnema-timeless-seal {
+    display:block !important; position:relative !important; box-sizing:border-box !important;
+    appearance:none !important; -webkit-appearance:none !important;
+    width:100% !important; height:auto !important; aspect-ratio:1 / 1;
+    min-width:0 !important; min-height:0 !important; max-width:none !important; max-height:none !important;
+    padding:0 !important; margin:0 !important; border:0 !important; border-radius:0 !important;
+    background:transparent !important; background-image:none !important; box-shadow:none !important; text-shadow:none !important;
+    filter:none !important; backdrop-filter:none !important; overflow:visible !important; opacity:1 !important;
+    transform:none !important; align-self:center;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-seal::before,.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-seal::after { content:none !important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-seal .mnema-timeless-wax {
+    position:absolute !important; inset:0 !important; display:block !important;
+    width:100% !important; height:100% !important; margin:0 !important; padding:0 !important; border:0 !important;
+    background:color-mix(in srgb,var(--timeless-wax) 86%,transparent) !important;
+    mask:var(--wax-art) center / contain no-repeat !important; -webkit-mask:var(--wax-art) center / contain no-repeat !important;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-seal .mnema-timeless-wax::after { mix-blend-mode:luminosity; opacity:1; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-seal:focus-visible { outline:1px solid currentColor !important; outline-offset:3px !important; border-radius:50% !important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-actions { justify-content:center; padding:.15em 0 !important; gap:.5em; border:0 !important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-action.mnema-ib-icon { border:0 !important; background:transparent !important; box-shadow:none !important; color:var(--timeless-wax) !important; min-width:24px!important; width:24px!important; height:24px!important; padding:0!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-body { padding:.35em 0 !important; gap:.45em; font-size:.9em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-section { background:transparent !important; border:0 !important; box-shadow:none !important; border-radius:0; padding:.15em 0; }
+.mnema-timeless-tabs { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0; padding:.2em 0 .4em; border-bottom:1px solid color-mix(in srgb,var(--timeless-wax) 24%,transparent); }
+.mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab {
+    display:inline-flex !important; align-items:center; justify-content:center; appearance:none!important; -webkit-appearance:none!important;
+    color:inherit!important; border:0!important; border-radius:0!important; padding:.24em .65em!important; margin:0!important;
+    width:auto!important; height:auto!important; min-width:0!important; min-height:0!important; background:transparent!important; box-shadow:none!important;
+    font:inherit!important; font-size:.82em!important; font-style:italic!important; line-height:1.3!important; opacity:.62; cursor:pointer;
+}
+.mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab + button.mnema-timeless-tab { border-inline-start:1px solid color-mix(in srgb,var(--timeless-wax) 34%,transparent)!important; }
+.mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab[aria-expanded="true"] { opacity:1; color:var(--timeless-wax)!important; text-decoration:underline; text-underline-offset:.25em; }
+.mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab:focus-visible { outline:1px solid currentColor!important; outline-offset:2px!important; }
+.mnema-timeless-panel[hidden] { display:none!important; }
+.mnema-timeless-panel { padding:.35em .15em; font-size:.88em; }
+.mnema-timeless-panel dl { display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); gap:.3em .65em; margin:.4em 0; }
+.mnema-timeless-panel dt { color:var(--timeless-wax); }
+.mnema-timeless-panel dd { margin:0; overflow-wrap:anywhere; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-fold > summary { display:flex; align-items:baseline; gap:.5em; padding:.32em 0; border:0; border-bottom:1px solid color-mix(in srgb,var(--timeless-wax) 20%,transparent); list-style:none; color:inherit; font:inherit; opacity:.9; }
+.mnema-timeless-fold > summary::-webkit-details-marker { display:none; }
+.mnema-timeless-fold > summary::marker { content:''; }
+.mnema-timeless-fold > summary > span { font-style:italic; color:var(--timeless-wax); }
+.mnema-timeless-fold > summary > small { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.76em; opacity:.76; }
+.mnema-timeless-fold > summary > .mnema-ib-chevron { margin-left:auto; }
+.mnema-timeless-fold[open] > summary > .mnema-ib-chevron { transform:rotate(180deg); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-outfits .mnema-ib-list li { display:block; padding:.45em 0; line-height:1.4; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-outfits .mnema-ib-list li b { color:var(--timeless-wax); font-style:italic; font-weight:400; margin-right:.4em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-outfits .mnema-ib-list li span { font-size:.86em; opacity:.83; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-tag { border:0; padding:0; background:transparent; color:inherit; border-radius:0; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-relationship-heading { gap:.3em .55em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-relationship-heading > strong { min-width:0; flex:1 1 45%; font-weight:400; font-style:italic; color:var(--timeless-wax); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-relationship-heading > .mnema-ib-ahead { flex:1 1 55%; font-size:.75em; order:4; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-track { height:3px; }
+.mnema-ib[data-ib-theme="timeless"] :is(.mnema-ib-holiday,.mnema-ib-offer,.mnema-ib-next-step) { --holiday:var(--timeless-wax); background:transparent!important; border:0!important; box-shadow:none!important; border-radius:0!important; padding:.45em 0!important; }
+.mnema-ib[data-ib-theme="timeless"] :is(.mnema-ib-date-tile,.mnema-ib-holiday-tile,.mnema-ib-holiday-cap em) { background:transparent!important; border:0!important; border-radius:0!important; color:var(--timeless-wax); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secrets > summary { padding:.35em 0; background:transparent!important; border:0!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-heading > :is(i,svg) { background:transparent!important; color:var(--timeless-wax); border:0; padding:0; width:18px;height:18px; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-heading small { display:none; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-columns { padding:.25em 0; gap:.35em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column { background:transparent!important; border:0!important; border-radius:0!important; padding:.4em 0; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret { background:transparent!important; border:0!important; box-shadow:none!important; }
+@container mnemaib (max-width: 290px) {
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { grid-template-columns:minmax(0,1fr) 58px; gap:.35em .5em; }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.43em; }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { font-size:.78em; }
+    .mnema-timeless-line { display:none; }
+}
+#chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-seal {
+    border:0!important; padding:0!important; background:transparent!important; box-shadow:none!important; min-width:0!important; min-height:0!important; width:100%!important; height:auto!important; aspect-ratio:1;
+}
+#chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab {
+    padding:.24em .65em!important; border:0!important; background:transparent!important; box-shadow:none!important; width:auto!important; min-width:0!important; height:auto!important; min-height:0!important;
+}
+#chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab + button.mnema-timeless-tab { border-inline-start:1px solid color-mix(in srgb,var(--timeless-wax) 34%,transparent)!important; }

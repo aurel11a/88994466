@@ -61,7 +61,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.0';
+const MNEMA_VERSION = '0.10.1';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -333,6 +333,12 @@ function intervalToolbar() {
 }
 
 function syncIntervalBarTheme(host) {
+    // Match the real SillyTavern control accent, including custom CSS themes
+    // whose quote colour is neutral but toolbar icons are tinted.
+    const control = document.querySelector('#send_but i, #send_but svg, #send_but');
+    const pigment = control && getComputedStyle(control).color;
+    const root = document.documentElement;
+    if (pigment && root.style.getPropertyValue('--mnema-timeless-pigment') !== pigment) root.style.setProperty('--mnema-timeless-pigment',pigment);
     if (!host) return;
     const top = host.dataset.placement === 'top';
     const toolbar = top ? intervalToolbar() : document.getElementById('send_form');
