@@ -560,7 +560,7 @@ function statusRows(state, settings, peek) {
         const ahead = current >= 0 ? ladder[current + 1] : ladder[0];
         rows.push(`<section class="mnema-ib-section mnema-ib-relationship"><details class="mnema-ib-relationship-details" data-mnema-details="relationship">
             <summary title="Подробности отношений"><div class="mnema-ib-relationship-heading">${icon('heart')}<strong>${escapeHtml(relationship.stage || 'Отношения')}</strong>${ahead && !observatory ? `<span class="mnema-ib-tag mnema-ib-ahead" title="Следующая ступень: ${escapeHtml(ahead.title)}${ahead.note ? ` — ${escapeHtml(ahead.note)}` : ''}">${escapeHtml(t('далее · {title}', { title: ahead.title }))}</span>` : ''}${icon('chevronDown', 'mnema-ib-chevron')}</div>${ahead && observatory ? `<div class="mnema-obs-ahead" title="${escapeHtml(ahead.note || ahead.title)}">${icon('arrowRight')}<span>${escapeHtml(t('далее · {title}', { title: ahead.title }))}</span></div>` : ''}${meter('Прогресс фазы', relationship.progress)}</summary>
-            <div class="mnema-ib-relationship-content">${relationship.behavior ? (observatory ? `<details class="mnema-obs-behavior" data-mnema-details="relationship-behavior"><summary><span>Отношение персонажа</span>${icon('chevronDown', 'mnema-ib-chevron')}</summary><p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p></details>` : `<p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p>`) : ''}
+            <div class="mnema-ib-relationship-content">${relationship.behavior ? (observatory ? `<details class="mnema-obs-behavior" data-mnema-details="relationship-behavior"><summary><span>Отношение персонажа</span>${icon('chevronDown', 'mnema-ib-chevron')}</summary><p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p></details>` : timeless ? `<details class="mnema-timeless-behavior" data-mnema-details="relationship-behavior"><summary><span>Отношение персонажа</span>${icon('chevronDown', 'mnema-ib-chevron')}</summary><div class="mnema-timeless-behavior-copy" data-mnema-story-text>${escapeHtml(relationship.behavior)}</div></details>` : `<p class="mnema-ib-note">${escapeHtml(relationship.behavior)}</p>`) : ''}
             ${relationship.nextStep ? `<div class="mnema-ib-next-step"><small>${icon('arrowRight')}Следующий шаг</small><p>${escapeHtml(relationship.nextStep)}</p></div>` : ''}
             ${ladderTrail(ladder, current)}
             <div class="mnema-ib-meters">${[['trust', 'Доверие'], ['passion', 'Страсть'], ['devotion', 'Преданность'], ['attachment', 'Привязанность']].map(([key, label]) => meter(label, relationship[key], key)).join('')}</div></div></details></section>`);
@@ -582,7 +582,7 @@ function statusRows(state, settings, peek) {
             : '<p class="mnema-ib-note">Планов пока нет</p>';
         rows.push(`<section class="mnema-ib-section mnema-ib-plan-section">${timeless ? fold('plans','Ближайший план',heading+planRow+holiday,plan?.title||'') : heading+planRow+holiday}</section>`);
     }
-    if (settings.trackSecrets) rows.push(secretsSection(state, peek, observatory));
+    if (settings.trackSecrets) rows.push(secretsSection(state, peek, observatory || timeless));
     return rows.join('');
 }
 

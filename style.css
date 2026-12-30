@@ -3387,3 +3387,66 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
     padding:.24em .65em!important; border:0!important; background:transparent!important; box-shadow:none!important; width:auto!important; min-width:0!important; height:auto!important; min-height:0!important;
 }
 #chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-timeless-tab + button.mnema-timeless-tab { border-inline-start:1px solid color-mix(in srgb,var(--timeless-wax) 34%,transparent)!important; }
+
+/* Timeless uses the compact secret carousel/dossier markup, but its own
+   inherited palette and type. Each owner has one visible page at a time. */
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-columns { display:grid; grid-template-columns:minmax(0,1fr); gap:.32em; padding:0!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column { padding:.28em 0!important; border:0!important; border-bottom:1px solid color-mix(in srgb,var(--timeless-wax) 17%,transparent)!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column h6 { color:var(--timeless-wax); font:inherit; font-style:italic; font-size:.88em; margin:0 0 .22em!important; opacity:1; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-tools { gap:.15em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column > .mnema-ib-meter { margin:0 0 .22em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column > .mnema-ib-meter > div:first-child { font-size:.74em; margin-bottom:.12em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pager { font:inherit; font-size:.76em; color:var(--timeless-wax); gap:.35em; margin:.1em 0!important; }
+#chat .mes_text .mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pager > button,
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pager > button {
+    display:grid!important; place-items:center; box-sizing:border-box!important; appearance:none!important; -webkit-appearance:none!important;
+    width:28px!important; min-width:28px!important; height:26px!important; min-height:26px!important;
+    padding:0!important; margin:0!important; border:0!important; border-radius:0!important; background:transparent!important; box-shadow:none!important; color:var(--timeless-wax)!important;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pager > button:disabled { opacity:.28; cursor:default; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pager > button:focus-visible { outline:1px solid var(--timeless-wax)!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pages { margin:0!important; padding:0!important; gap:0!important; min-width:0; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pages > li[hidden] { display:none!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-pages > .mnema-obs-secret-entry { display:block; min-width:0; padding:0!important; margin:0!important; }
+.mnema-ib[data-ib-theme="timeless"] :is(.mnema-obs-secret-detail,.mnema-obs-secret-static) { min-width:0; width:100%; margin:0!important; }
+.mnema-ib[data-ib-theme="timeless"] :is(.mnema-obs-secret-detail > summary,.mnema-obs-secret-static) {
+    display:grid; grid-template-columns:1em minmax(0,1fr) 1em; align-items:start; gap:.3em;
+    margin:0!important; padding:.22em 0!important; border:0!important; background:transparent!important; box-shadow:none!important;
+    list-style:none; font:inherit; font-size:.84em; line-height:1.3; opacity:1;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-static { grid-template-columns:1em minmax(0,1fr); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-glyph { color:var(--timeless-wax); margin:0!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-detail > summary > .mnema-ib-chevron { color:var(--timeless-wax); justify-self:end; margin:0!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-copy { display:grid; min-width:0; gap:.12em; opacity:1; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:.08em .4em; opacity:1; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-title > b { min-width:0; font:inherit; font-weight:500; line-height:1.3; overflow-wrap:anywhere; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-title > small { display:inline; color:var(--timeless-wax); margin:0!important; font-size:.82em; opacity:.86; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-detail:not([open]) .mnema-obs-secret-title > b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; max-height:2.6em; overflow:hidden; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-preview { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; max-height:2.7em; line-height:1.35; font-size:.92em; opacity:.72; overflow-wrap:anywhere; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-detail[open] .mnema-obs-secret-preview { display:none!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-detail:not([open]) > .mnema-obs-secret-full { display:none!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-full {
+    display:grid; gap:.3em; font:inherit; font-size:.82em!important; line-height:1.4!important;
+    margin:.08em 0 .18em 1.3em!important; padding:.28em 0 0!important; border-top:1px solid color-mix(in srgb,var(--timeless-wax) 22%,transparent);
+    max-height:9em; overflow-y:auto; overscroll-behavior-y:contain; overflow-wrap:anywhere;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-full :is(.mnema-obs-secret-description,.mnema-obs-knowledge,.mnema-obs-knowledge-row,.mnema-obs-knowledge-copy,.mnema-obs-knowledge-label,.mnema-obs-knowledge-value,.mnema-obs-knowledge-separator) {
+    margin:0!important; padding:0!important; font:inherit!important; line-height:1.4!important; white-space:normal!important; letter-spacing:normal!important; text-transform:none!important; overflow-wrap:anywhere;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge { display:grid; gap:.15em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-secret-description + .mnema-obs-knowledge { border-top:1px solid color-mix(in srgb,var(--timeless-wax) 20%,transparent); padding-top:.2em!important; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge-row { display:grid; grid-template-columns:1em minmax(0,1fr); gap:.35em; align-items:start; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge-icon,.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge-label,.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge-separator { color:var(--timeless-wax); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-obs-knowledge-copy > span { display:inline!important; opacity:1; }
+#chat .mes_text .mnema-ib[data-ib-theme="timeless"] button.mnema-obs-peek,
+.mnema-ib[data-ib-theme="timeless"] button.mnema-obs-peek {
+    display:inline-flex!important; align-items:center; gap:.25em; font:inherit!important; font-style:italic!important; font-size:.76em!important; color:var(--timeless-wax)!important;
+    padding:.2em 0!important; margin:.1em 0!important; min-width:0!important; min-height:24px!important; width:auto!important; height:auto!important; border:0!important; background:transparent!important; box-shadow:none!important;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior { margin:.25em 0; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior > summary { display:flex; justify-content:space-between; align-items:center; gap:.4em; list-style:none; border:0; padding:.3em 0; color:var(--timeless-wax); font:inherit; font-style:italic; font-size:.82em; cursor:pointer; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior > summary::-webkit-details-marker { display:none; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior > summary::marker { content:''; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior[open] > summary .mnema-ib-chevron { transform:rotate(180deg); }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior-copy { font:inherit; font-size:.82em; line-height:1.4; padding:.25em 0; margin:0; opacity:.85; max-height:10em; overflow-y:auto; overflow-wrap:anywhere; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior:not([open]) > .mnema-timeless-behavior-copy { display:none!important; }

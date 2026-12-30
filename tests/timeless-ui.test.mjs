@@ -28,3 +28,11 @@ test('compact tabs hide all panels initially; active tab survives a redraw',()=>
  buttons[2].click();
  assert.ok(panels.every(p=>p.hidden));
 });
+test('Timeless uses the paged secret dossier and a collapsed character behavior disclosure',async()=>{
+ const infoblock=await readFile(new URL('../modules/infoblock.js',import.meta.url),'utf8');
+ const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
+ assert.match(infoblock,/secretsSection\(state, peek, observatory \|\| timeless\)/);
+ assert.match(infoblock,/timeless \? `<details class="mnema-timeless-behavior" data-mnema-details="relationship-behavior">/);
+ assert.match(css,/\[data-ib-theme="timeless"\] \.mnema-ib-secret-pages > li\[hidden\] \{ display:none!important; \}/);
+ assert.match(css,/\.mnema-timeless-behavior:not\(\[open\]\) > \.mnema-timeless-behavior-copy \{ display:none!important; \}/);
+});
