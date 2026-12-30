@@ -50,7 +50,7 @@ test('Timeless instruments are capped at 15px and the mobile layout remains a fl
  const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
  assert.match(css,/\.mnema-timeless-instrument\s*\{[^}]*width:15px!important; height:15px!important;/);
  assert.match(css,/\.mnema-timeless-climate-copy\s*\{[^}]*display:grid/);
- assert.match(css,/@container mnemaib \(max-width: 340px\)[\s\S]*?grid-template-columns:54px minmax\(0,1fr\)/);
+ assert.match(css,/@container mnemaib \(max-width: 340px\)[\s\S]*?--timeless-seal-size:54px/);
 });
 test('Timeless uses the paged secret dossier and a collapsed character behavior disclosure',async()=>{
  const infoblock=await readFile(new URL('../modules/infoblock.js',import.meta.url),'utf8');
@@ -65,7 +65,18 @@ test('the date is flanked by balanced rules and the location and instruments are
  assert.match(html,/mnema-timeless-line-start" aria-hidden="true"><\/span><span class="mnema-timeless-date-copy">[\s\S]*?<\/span><span class="mnema-timeless-line" aria-hidden="true"><\/span>/);
  const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
  assert.match(css,/\.mnema-timeless-dateline\s*\{[^}]*justify-content:center;[^}]*min-height:var\(--timeless-date-band\)/);
- assert.match(css,/\.mnema-timeless-impression::before\s*\{[^}]*top:calc\(var\(--timeless-date-band\) \/ 2\)/);
+ assert.doesNotMatch(css,/\.mnema-timeless-impression::before/);
+ assert.match(css,/\.mnema-timeless-line::before\s*\{[^}]*border-block:1px solid var\(--timeless-wax\)/);
+ assert.match(css,/\.mnema-timeless-line-start::before\s*\{[^}]*inset-inline-start:calc\(0px - var\(--timeless-seal-size\) - var\(--timeless-head-gap\)\)/);
  assert.match(css,/\.mnema-timeless-local\s*\{[^}]*text-align:center;/);
  assert.match(css,/\.mnema-timeless-weather\s*\{[^}]*width:fit-content;[^}]*justify-self:center;/);
+});
+
+test('clock and standalone cloud share the same 18-unit optical bounds and uniform stroke',()=>{
+ const html=timelessHeader({clock:'13:01',weather:'Overcast',temperature:-1});
+ const icons=[...html.matchAll(/<svg class="mnema-timeless-instrument"[^>]*>.*?<\/svg>/g)].map(m=>m[0]);
+ assert.equal(icons.length,2);
+ for (const svg of icons) assert.match(svg,/width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"/);
+ assert.match(icons[0],/<circle cx="12" cy="12" r="9"\/>/);
+ assert.match(icons[1],/M3 11.5[\s\S]*11.8 3[\s\S]*M7.1 21[\s\S]*21 17[\s\S]*16.9 21Z/);
 });

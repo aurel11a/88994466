@@ -3300,15 +3300,11 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
     font-size: .88em;
 }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head {
-    --timeless-date-band:2.55em;
-    display:grid; grid-template-columns:clamp(54px,4.7em,84px) minmax(0,1fr);
-    align-items:start; gap:.35em .65em; padding:.35em .1em .45em;
+    --timeless-date-band:2.55em; --timeless-seal-size:clamp(54px,4.7em,84px); --timeless-head-gap:.65em;
+    display:grid; grid-template-columns:var(--timeless-seal-size) minmax(0,1fr);
+    align-items:start; gap:.35em var(--timeless-head-gap); padding:.35em .1em .45em;
 }
-.mnema-timeless-impression { position:relative; min-width:0; align-self:start; isolation:isolate; }
-.mnema-timeless-impression::before {
-    content:''; position:absolute; inset-inline:-.12em -.35em; top:calc(var(--timeless-date-band) / 2); transform:translateY(-50%);
-    height:4px; border-block:1px solid var(--timeless-wax); opacity:.5; pointer-events:none; z-index:-1;
-}
+.mnema-timeless-impression { position:relative; min-width:0; align-self:start; isolation:isolate; z-index:1; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-inscription { gap:.28em; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-dateline { gap:.12em .36em; align-items:center; justify-content:center; flex-wrap:nowrap; min-height:var(--timeless-date-band); }
 .mnema-timeless-date-copy { display:flex; flex:0 1 auto; flex-wrap:wrap; justify-content:center; align-items:center; min-width:0; gap:.12em .36em; }
@@ -3317,7 +3313,16 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { color:var(--timeless-wax); letter-spacing:.015em; font-size:1.9em; line-height:1.05; font-style:italic; font-weight:400; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line {
     height:4px; min-width:0; flex:1 1 0; background:transparent;
-    border-block:1px solid var(--timeless-wax); opacity:.5; box-sizing:border-box;
+    position:relative; border:0; opacity:.5; box-sizing:border-box;
+}
+/* Both rules use the exact same pseudo-element. The left one extends under
+   the seal across the grid gap, so there is no seam or separately sized rule. */
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line::before {
+    content:''; position:absolute; inset:0; box-sizing:border-box;
+    border-block:1px solid var(--timeless-wax); pointer-events:none;
+}
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line-start::before {
+    inset-inline-start:calc(0px - var(--timeless-seal-size) - var(--timeless-head-gap));
 }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-local { font-size:.88em; font-style:normal; letter-spacing:.01em; line-height:1.3; text-align:center; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-weather {
@@ -3402,13 +3407,13 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret-column { background:transparent!important; border:0!important; border-radius:0!important; padding:.4em 0; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-ib-secret { background:transparent!important; border:0!important; box-shadow:none!important; }
 @container mnemaib (max-width: 340px) {
-    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:2.2em; grid-template-columns:54px minmax(0,1fr); gap:.35em .5em; }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:2.2em; --timeless-seal-size:54px; --timeless-head-gap:.5em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.36em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { font-size:1.62em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-line { flex-basis:0; }
 }
 @container mnemaib (max-width: 245px) {
-    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:1.85em; grid-template-columns:42px minmax(0,1fr); }
+    .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head { --timeless-date-band:1.85em; --timeless-seal-size:42px; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-day { font-size:1.16em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-year { font-size:1.36em; }
     .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-weather { grid-template-columns:minmax(0,1fr); justify-items:center; }

@@ -14,20 +14,23 @@ const fullDate = value => {const d=dateParts(value);return [d.day,d.year].filter
 const stamp = value => [fullDate(value?.date),value?.clock,value?.place].filter(Boolean).join(' · ');
 const sealArt = '<span class="mnema-timeless-wax" aria-hidden="true"></span>';
 // Tiny outline instruments follow the stored scene rather than the system clock.
-const instrument = (kind, body) => '<svg class="mnema-timeless-instrument" data-instrument="'+kind+'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+body+'</svg>';
+const instrument = (kind, body) => '<svg class="mnema-timeless-instrument" data-instrument="'+kind+'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+body+'</svg>';
 function clockIcon(clock) {
     const angles=clockAngles(clock);
-    return instrument('clock','<circle cx="12" cy="12" r="10"/><path d="M12 4v1.5 M20 12h-1.5 M12 20v-1.5 M4 12h1.5"/>'+
-        (angles?'<path d="M12 12V7" stroke-width="1.8" transform="rotate('+angles.hour+' 12 12)"/><path d="M12 12V4.5" transform="rotate('+angles.minute+' 12 12)"/><circle cx="12" cy="12" r=".7" fill="currentColor"/>':''));
+    return instrument('clock','<circle cx="12" cy="12" r="9"/><path d="M12 5v1 M19 12h-1 M12 19v-1 M5 12h1"/>'+
+        (angles?'<path d="M12 12V7.5" transform="rotate('+angles.hour+' 12 12)"/><path d="M12 12V5.8" transform="rotate('+angles.minute+' 12 12)"/><circle cx="12" cy="12" r=".7" fill="currentColor"/>':''));
 }
-const cloud = '<path d="M6 16a4 4 0 0 1-.5-8 5.8 5.8 0 0 1 11-1 4.5 4.5 0 0 1 .8 9Z"/>';
+// The standalone cloud fills the same 18×18 optical bounds as the clock
+// (x/y 3–21). Precipitation uses a separate shorter cloud to leave room below.
+const cloud = '<path d="M3 11.5C3 9.3 4.7 7.6 6.8 7.4C7.2 4.8 9.2 3 11.8 3C14.3 3 16.5 4.7 17 7.2M7.1 21C4.8 21 3 19.2 3 17C3 14.5 4.9 12.7 7.3 12.7C7.9 9.6 10.1 7.7 13 7.7C16 7.7 18.2 9.9 18.4 12.8C20.1 13.4 21 14.9 21 17C21 19.2 19.2 21 16.9 21Z"/>';
+const precipCloud = '<path d="M6.5 15.5C4.4 15.5 3 13.8 3 11.6s1.5-4 3.7-4.2C7.3 4.8 9.5 3 12.2 3c2.9 0 5.3 2 5.8 4.7a4 4 0 0 1-1 7.8Z"/>';
 const weatherArt = {
-    cloud, rain:cloud+'<path d="m8 18-1 3m5-3-1 3m5-3-1 3"/>',
-    snow:cloud+'<path d="M7 19h2m4 0h2m-5 3h2"/>',
-    storm:cloud+'<path d="m12 16-2 4h3l-2 3"/>',
-    fog:'<path d="M3 7h15M6 12h15M3 17h15"/>',
+    cloud, rain:precipCloud+'<path d="m8 18-1 3m5-3-1 3m5-3-1 3"/>',
+    snow:precipCloud+'<path d="M7 18.5h2m4 0h2m-5 2.5h2"/>',
+    storm:precipCloud+'<path d="m12 15.5-2 3.5h3l-2 2"/>',
+    fog:'<path d="M3 5h15M6 12h15M3 19h15"/>',
     wind:'<path d="M3 8h13a3 3 0 1 0-3-3M3 12h17M3 16h10a3 3 0 1 1-3 3"/>',
-    sun:'<circle cx="12" cy="12" r="4.3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+    sun:'<circle cx="12" cy="12" r="4.3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
     moon:'<path d="M20 15a9 9 0 1 1-11-11 8 8 0 0 0 11 11Z"/>',
     temperature:'<path d="M10 15V5a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0Zm2-6v8"/>',
 };
