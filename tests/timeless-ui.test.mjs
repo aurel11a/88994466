@@ -3,30 +3,54 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 // Load the actual renderer without needing a running SillyTavern host.
 const source=await readFile(new URL('../modules/timeless-ui.js',import.meta.url),'utf8');
-const code=source.replace("import { escapeHtml } from './utils.js';","const escapeHtml=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\"','&quot;');").replace("import { t, isRussianUi } from './i18n.js';","const t=s=>s;const isRussianUi=()=>false;").replace("'./timeless.js'",JSON.stringify(new URL('../modules/timeless.js',import.meta.url).href));
+const code=source.replace("import { escapeHtml } from './utils.js';","const escapeHtml=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\"','&quot;');").replace("import { t, isRussianUi } from './i18n.js';","const t=s=>s;const isRussianUi=()=>false;").replace("'./timeless.js'",JSON.stringify(new URL('../modules/timeless.js',import.meta.url).href)).replace("'./observatory-art.js'",JSON.stringify(new URL('../modules/observatory-art.js',import.meta.url).href));
 const {timelessHeader,timelessSectionsHtml,selectTimelessTab,mountTimelessTabs}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-test('header separates long location from weather and keeps the seal accessible',()=>{
+test('header places the seal first, and separates the compact clock and stacked weather readings',()=>{
  const html=timelessHeader({date:'1998-01-05',location:'Flitwick’s office, third floor, Hogwarts',clock:'13:01',weather:'Overcast winter cloud',temperature:-1},true);
+ assert.match(html,/mnema-timeless-impression[^>]*><button[^>]*data-timeless-seal/);
+ assert.ok(html.indexOf('data-timeless-seal')<html.indexOf('mnema-timeless-dateline'));
  assert.match(html,/mnema-timeless-local[^>]*>Flitwick’s office, third floor, Hogwarts<\/div>/);
- assert.match(html,/mnema-timeless-weather[^>]*><time>13:01<\/time>/);
- assert.match(html,/data-timeless-seal/);
+ assert.match(html,/data-instrument="clock"[\s\S]*rotate\(30.5 12 12\)[\s\S]*rotate\(6 12 12\)[\s\S]*<time>13:01<\/time>/);
+ assert.match(html,/data-instrument="cloud"/);
+ assert.match(html,/mnema-timeless-temperature">−1°<\/span><span class="mnema-timeless-condition" data-mnema-story-text>Overcast winter cloud<\/span>/);
 });
-test('compact tabs hide all panels initially; active tab survives a redraw',()=>{
- const html=timelessSectionsHtml(null);
- assert.equal((html.match(/data-timeless-tab=/g)||[]).length,3);
- assert.equal((html.match(/data-timeless-panel="[^"]+" hidden/g)||[]).length,3);
- const keys=['context','journal','ledger'];
+test('weather icons adapt to known conditions in both UI languages; missing readings are omitted',()=>{
+ for (const [weather,kind] of [['Heavy rain','rain'],['Снег','snow'],['Clear','moon'],['Thunderstorm','storm'],['Туман','fog'],['Sunny','sun'],['Strong wind','wind'],['Unknown','temperature']]) {
+   assert.match(timelessHeader({clock:'23:00',weather}),new RegExp('data-instrument="'+kind+'"'));
+ }
+ assert.match(timelessHeader({temperature:0}),/mnema-timeless-temperature">0°/);
+ assert.doesNotMatch(timelessHeader({temperature:0}),/data-instrument="clock"|mnema-timeless-condition/);
+ assert.doesNotMatch(timelessHeader({}),/mnema-timeless-weather/);
+ assert.match(timelessHeader({weather:'<script>'}),/&lt;script&gt;/);
+});
+test('only History and Journeys are visible; old Memory selection collapses without changing stored facts',()=>{
+ const value={facts:[{type:'knowledge',title:'Private fact',detail:'Still available internally',at:1}]};
+ const before=JSON.stringify(value);
+ const html=timelessSectionsHtml(value);
+ assert.equal(JSON.stringify(value),before);
+ assert.doesNotMatch(html,/Private fact|data-timeless-tab="ledger"|data-timeless-panel="ledger"/);
+ assert.equal((html.match(/data-timeless-tab=/g)||[]).length,2);
+ assert.equal((html.match(/data-timeless-panel="[^"]+" hidden/g)||[]).length,2);
+ const keys=['context','journal'];
  const buttons=keys.map(key=>({dataset:{timelessTab:key},setAttribute(k,v){this[k]=v;},addEventListener(_,fn){this.click=fn;}}));
  const panels=keys.map(key=>({dataset:{timelessPanel:key},hidden:true}));
  const root={dataset:{timelessView:''},querySelectorAll:s=>s.includes('tab')?buttons:panels};
  const block={querySelector:()=>root};
  selectTimelessTab(root,'journal');
- assert.deepEqual(panels.map(p=>p.hidden),[true,false,true]);
- const previous={querySelector:()=>({dataset:{timelessView:'ledger'}})};
- mountTimelessTabs(block,previous);
- assert.deepEqual(panels.map(p=>p.hidden),[true,true,false]);
- buttons[2].click();
+ assert.deepEqual(panels.map(p=>p.hidden),[true,false]);
+ mountTimelessTabs(block,{querySelector:()=>({dataset:{timelessView:'journal'}})});
+ assert.deepEqual(panels.map(p=>p.hidden),[true,false]);
+ buttons[1].click();
  assert.ok(panels.every(p=>p.hidden));
+ mountTimelessTabs(block,{querySelector:()=>({dataset:{timelessView:'ledger'}})});
+ assert.equal(root.dataset.timelessView,'');
+ assert.ok(panels.every(p=>p.hidden));
+});
+test('Timeless instruments are capped at 15px and the mobile layout remains a fluid inscription',async()=>{
+ const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
+ assert.match(css,/\.mnema-timeless-instrument\s*\{[^}]*width:15px!important; height:15px!important;/);
+ assert.match(css,/\.mnema-timeless-climate-copy\s*\{[^}]*display:grid/);
+ assert.match(css,/@container mnemaib \(max-width: 340px\)[\s\S]*?grid-template-columns:54px minmax\(0,1fr\)/);
 });
 test('Timeless uses the paged secret dossier and a collapsed character behavior disclosure',async()=>{
  const infoblock=await readFile(new URL('../modules/infoblock.js',import.meta.url),'utf8');
