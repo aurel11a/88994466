@@ -1,3 +1,4 @@
+import { timelessHeader, timelessSample } from './timeless-ui.js';
 import { escapeHtml } from './utils.js';
 import { icon } from './icons.js';
 import { observatoryClock } from './observatory-art.js';
@@ -9,6 +10,7 @@ export const INFOBLOCK_THEMES = [
     { id: 'frost', name: 'Стекло', description: 'Матовая линза · плитка в две колонки' },
     { id: 'journal', name: 'Дневник', description: 'Тёплая бумага · сплошной текст, всегда в столбец' },
     { id: 'observatory', name: 'Обсерватория', description: 'Астролябия · медная гравировка · без фона' },
+    { id: 'timeless', name: 'Timeless', description: 'Восковая печать · путешествия во времени · без фона' },
     { id: 'terminal', name: 'Табло', description: 'Графит и янтарь · сетка данных до трёх колонок' },
 ];
 
@@ -20,12 +22,13 @@ export const infoblockTheme = value => INFOBLOCK_THEMES.some(theme => theme.id =
 export function infoblockThemesHtml() {
     return `<fieldset class="mnema-ib-theme-picker"><legend>Оформление инфоблока</legend><div class="mnema-ib-theme-options">${INFOBLOCK_THEMES.map(theme => `
         <label class="mnema-ib-theme-option"><input type="radio" name="mnema_infoblock_theme" value="${theme.id}">
-            <span class="mnema-ib-theme-card"><span class="mnema-ib-theme-sample" data-theme="${theme.id}" aria-hidden="true">${theme.id === 'observatory' ? observatoryClock('11:30') + '<span class="mnema-obs-sample-readout"><b>11:30</b><i></i><i></i></span>' : '<b>11:30</b><i></i><i></i><i></i>'}</span><strong>${theme.name}</strong><small>${theme.description}</small></span>
+            <span class="mnema-ib-theme-card"><span class="mnema-ib-theme-sample" data-theme="${theme.id}" aria-hidden="true">${theme.id === 'timeless' ? timelessSample() : theme.id === 'observatory' ? observatoryClock('11:30') + '<span class="mnema-obs-sample-readout"><b>11:30</b><i></i><i></i></span>' : '<b>11:30</b><i></i><i></i><i></i>'}</span><strong>${theme.name}</strong><small>${theme.description}</small></span>
         </label>`).join('')}</div><p class="mnema-hint">Оформление меняется сразу во всём чате. Раскрытые разделы сохраняются.</p></fieldset>`;
 }
 
 export function themedInfoblockHeader(theme, scene, dateText, live = false) {
     if (theme === 'classic') return null;
+    if (theme === 'timeless') return timelessHeader(scene,live);
     const clock = escapeHtml(scene.clock || '··:··');
     const place = escapeHtml(scene.location || 'Место не указано');
     const weather = escapeHtml([scene.indoor === true ? t('внутри') : scene.indoor === false ? t('снаружи') : '', scene.weather, Number.isFinite(scene.temperature) ? `${scene.temperature}°` : ''].filter(Boolean).join(' · '));

@@ -1,3 +1,4 @@
+import { normalizeTimeless, pruneTimeless } from './timeless.js';
 import { normalizeFacts } from './important-facts.js';
 import { sameSecret, secretSlots, secretKey } from './secrets.js';
 import { getContext } from '/scripts/extensions.js';
@@ -19,6 +20,7 @@ export const STAGE_UNSET = 'Не определено';
 export function createState(chat) {
     return {
         version: 8,
+        timeless: normalizeTimeless(null),
         processedThrough: -1,
         pending: { messageIndices: [], eventNotes: [], closeRequested: false },
         arcs: [],
@@ -39,6 +41,7 @@ export function createState(chat) {
 export function normalizeState(state, chat) {
     const legacyBootstrap = state.version < 8 && !state.arcs?.length && !state.pending?.eventNotes?.length;
     state.version = 8;
+    state.timeless = normalizeTimeless(state.timeless);
     const rawProcessedThrough = Number(state.processedThrough);
     state.processedThrough = Math.max(-1, Number.isFinite(rawProcessedThrough) ? Math.floor(rawProcessedThrough) : -1);
     if (legacyBootstrap) state.processedThrough = -1;
@@ -108,6 +111,7 @@ function lightGallery(entries) {
 export function createSnapshot(state) {
     return {
         processedThrough: state.processedThrough,
+        timeless: normalizeTimeless(state.timeless),
         importantFacts: normalizeFacts(state.importantFacts),
         importantFactsAt: state.importantFactsAt,
         pending: structuredClone(state.pending),
@@ -156,6 +160,7 @@ export function stateAheadOfChat(state, chat) {
     const limit = chat.length;
     const beyond = index => Number.isInteger(index) && index >= limit;
     return state.processedThrough >= limit
+        || beyond(state.timeless?.at)
         || state.pending.messageIndices.some(beyond)
         || state.arcs.some(arc => (arc.messageIndices || []).some(beyond) || (arc.range || []).some(beyond));
 }
@@ -168,6 +173,7 @@ function applySnapshot(state, snapshot, chat) {
     });
     state.processedThrough = Math.min(Number(snapshot.processedThrough ?? -1), chat.length - 1);
     state.pending = structuredClone(snapshot.pending);
+    state.timeless = normalizeTimeless(snapshot.timeless);
     state.importantFacts = normalizeFacts(snapshot.importantFacts);
     state.importantFactsAt = snapshot.importantFactsAt ?? null;
     state.world = structuredClone(snapshot.world);
@@ -219,6 +225,7 @@ export function reconcileStateWithChat(state, chat) {
         state.importantFactsAt = at >= 0 ? at : null;
     }
     if (!otherAhead) return found ? 'snapshot' : 'pruned';
+    state.timeless = pruneTimeless(state.timeless, limit);
     state.arcs = state.arcs.filter(arc => !(arc.messageIndices || []).some(index => index >= limit) && !(arc.range || []).some(index => index >= limit));
     state.pending.messageIndices = state.pending.messageIndices.filter(index => index < limit);
     state.pending.eventNotes = state.pending.eventNotes.filter(note => !(note.range || []).some(index => index >= limit));

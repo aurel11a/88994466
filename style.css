@@ -3230,3 +3230,64 @@ html body #chat .mnema-arc-fold {
 }
 .mnema-ib[data-ib-theme="observatory"] .mnema-ib-secret-tools > button > i { background: transparent !important; box-shadow: none !important; }
 .mnema-ib[data-ib-theme="observatory"] :is(button.mnema-obs-peek,.mnema-ib-secret-tools > button):focus-visible { outline: 1px solid var(--obs-metal) !important; outline-offset: 2px; }
+
+/* ── Timeless: a date in live type and a real wax impression. ─────────
+   No imposed font, colour, background, or decorative frame. The wax
+   image provides luminance only; SillyTavern provides its pigment. */
+.mnema-ib[data-ib-theme="timeless"] {
+    --ib-accent: var(--SmartThemeQuoteColor, currentColor);
+    --timeless-wax: var(--SmartThemeQuoteColor, currentColor);
+    background: transparent; border: 0; border-radius: 0; box-shadow: none;
+    color: var(--SmartThemeBodyColor, inherit); font: inherit; overflow: visible;
+}
+.mnema-ib[data-ib-theme="timeless"] > .mnema-ib-details > summary {
+    border: 0; padding: 0; opacity: 1; background: transparent;
+    list-style: none; font: inherit;
+}
+.mnema-ib[data-ib-theme="timeless"] > .mnema-ib-details > summary::-webkit-details-marker { display:none; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head {
+    display: flex; align-items: center; gap: .55em; padding: .4em .15em .55em;
+    min-width: 0; max-width: 100%; background: transparent;
+}
+.mnema-timeless-inscription { flex: 1; min-width: 0; display: grid; gap: .13em; }
+.mnema-timeless-dateline { display: flex; flex-wrap: wrap; align-items: baseline; gap: .32em .45em; min-width: 0; }
+.mnema-timeless-day { font: inherit; font-size: 1.65em; font-style: italic; line-height: 1.16; font-weight: 400; overflow-wrap: anywhere; }
+.mnema-timeless-year { font: inherit; font-size: .91em; font-variant-numeric: lining-nums; letter-spacing: .12em; white-space: nowrap; }
+.mnema-timeless-line { height: 1px; min-width: .8em; flex: 1; background: currentColor; opacity: .24; align-self: center; }
+.mnema-timeless-local { font: inherit; font-size: .87em; letter-spacing: .035em; overflow-wrap: anywhere; }
+.mnema-timeless-meta { display: flex; gap: .15em .75em; flex-wrap: wrap; font-size: .72em; opacity: .75; overflow-wrap: anywhere; }
+.mnema-timeless-meta > span + span { border-inline-start: 1px solid currentColor; padding-inline-start: .65em; }
+.mnema-timeless-meta em { font-style: italic; }
+.mnema-timeless-return { font: inherit; font-size: .72em; opacity: .8; overflow-wrap: anywhere; }
+.mnema-timeless-seal { width: 3.65em; height: 3.65em; flex: 0 0 3.65em; padding: 0; border: 0; background: transparent; color: inherit; display: block; position: relative; }
+button.mnema-timeless-seal { cursor: pointer; }
+button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; border-radius: 50%; }
+.mnema-timeless-wax { --wax-art: url('./assets/timeless-seal.webp'); display: block; position: relative; width: 100%; height: 100%; isolation: isolate; background: var(--timeless-wax, var(--SmartThemeQuoteColor, currentColor)); mask: var(--wax-art) center / contain no-repeat; -webkit-mask: var(--wax-art) center / contain no-repeat; }
+.mnema-timeless-wax::after { content: ''; position: absolute; inset: 0; background: var(--wax-art) center / contain no-repeat; mix-blend-mode: luminosity; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-body { padding: .4em .15em; gap: .6em; background: transparent; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-ib-actions { padding: .15em 0; background: transparent; }
+.mnema-timeless-sections { display: grid; gap: .3em; }
+.mnema-timeless-section { border-bottom: 1px solid color-mix(in srgb,currentColor 15%,transparent); padding-block: .2em; }
+.mnema-ib[data-ib-theme="timeless"] .mnema-timeless-section > summary { cursor: pointer; border: 0; padding: .3em 0; background: transparent; font-size: .85em; font-weight: 400; opacity: .9; }
+.mnema-timeless-section > dl { display: grid; grid-template-columns: minmax(0,auto) minmax(0,1fr); gap: .25em .6em; margin: .4em 0; font-size: .8em; }
+.mnema-timeless-section dt { opacity: .7; }
+.mnema-timeless-section dd { margin: 0; overflow-wrap: anywhere; }
+.mnema-timeless-hint,.mnema-timeless-empty { font-size: .72em; opacity: .7; margin: .4em 0; }
+.mnema-timeless-journal { margin: .25em 0; padding: 0; list-style: none; max-height: 18em; overflow-y: auto; }
+.mnema-timeless-journal li { border-inline-start: 1px solid color-mix(in srgb,currentColor 28%,transparent); padding: .35em .6em; margin: .3em 0; font-size: .8em; overflow-wrap: anywhere; }
+.mnema-timeless-jump-date { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3em; }
+.mnema-timeless-journal small,.mnema-timeless-from { display:block; opacity:.72; font-size:.86em; }
+.mnema-timeless-journal p { margin:.2em 0; }
+.mnema-ib-theme-sample[data-theme="timeless"] { display: flex; align-items: center; gap: 5px; background: transparent; color: inherit; }
+.mnema-timeless-sample-copy { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:3px; }
+.mnema-ib-theme-sample[data-theme="timeless"] b { font: inherit; font-style: italic; font-size:1.2em; }
+.mnema-ib-theme-sample[data-theme="timeless"] small { font-size:.7em; }
+.mnema-ib-theme-sample[data-theme="timeless"] i { width:100%; height:1px; }
+.mnema-ib-theme-sample[data-theme="timeless"] .mnema-timeless-wax { width:29px; height:29px; flex:0 0 29px; }
+@container mnemaib (max-width: 245px) {
+    .mnema-timeless-head .mnema-timeless-day { font-size:1.24em; }
+    .mnema-timeless-head .mnema-timeless-seal { width:2.7em; height:2.7em; flex-basis:2.7em; }
+    .mnema-timeless-meta > span + span { border:0; padding:0; }
+}
+
+.mnema-ib[data-ib-theme=timeless] .mnema-timeless-sections { background:transparent; border:0; border-radius:0; padding:0; }

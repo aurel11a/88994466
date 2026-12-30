@@ -3,6 +3,7 @@ import { applyFactUpdates, deleteFact, editFact, factView, FACT_RULES, FACT_REVI
 import { intervalStatus, statusPlacement } from './modules/interval-status.js';
 import { captureInterval, resolveInterval, shiftFailedInterval } from './modules/failed-interval.js';
 import { byteLength, partitionIndices, clipText, boundedLines, compactJson } from './modules/request-budget.js';
+import { timelessActive, applyTimelessUpdate, normalizeTimeless, shiftTimeless, temporalHeaderView } from './modules/timeless.js';
 import { infoblockTheme } from './modules/infoblock-themes.js';
 import { SECRET_OWNERS, secretLimit, secretSlots, sameSecret } from './modules/secrets.js';
 import { extension_settings, getContext } from '/scripts/extensions.js';
@@ -36,7 +37,7 @@ import { buildAnalysisPrompt as composeAnalysisPrompt, buildArcPrompt, buildBeha
 import { menuHtml, popupHtml } from './modules/template.js';
 import { applyCalendarUpdates, dateFromIso, formatCalendarDate, renderCalendar, syncCalendarDate } from './modules/calendar.js';
 import { fetchModels, parseJsonResponse, requestModel, requestJsonWithOutputRetry } from './modules/model-api.js';
-import { applyGalleryUpdates, applyHealthUpdate, applyRelationshipUpdate, applySecretsUpdate, applyWorldUpdate, createState, getState, normalizeState, reconcileStateWithChat, storeSnapshot } from './modules/state.js';
+import { applyGalleryUpdates, applyHealthUpdate, applyRelationshipUpdate, applySecretsUpdate, applyWorldUpdate, createState, getState, normalizeState, reconcileStateWithChat, storeSnapshot, timeOfDayFromClock } from './modules/state.js';
 import { arcLanguage, arcMessageText, normalizeRecap, recapMarkdown, resolvedThreadIndices } from './modules/arc-summary.js';
 import { createRenderer } from './modules/renderer.js';
 import { createGalleryImages } from './modules/gallery-images.js';
@@ -60,7 +61,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.9.0';
+const MNEMA_VERSION = '0.10.0';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -547,7 +548,10 @@ function closePopup() {
 }
 
 function serializeMessages(chat, indices) {
-    return indices.map(index => ({ index, speaker: messageLabel(chat, index), role: chat[index].is_user ? 'user' : 'assistant', text: String(chat[index].mes || '') }));
+    return indices.map(index => {
+        const scene=timelessActive(settings) ? readStoredScene(chat[index]) : null;
+        return { index, speaker: messageLabel(chat, index), role: chat[index].is_user ? 'user' : 'assistant', text: String(chat[index].mes || ''), ...(scene?.date ? {scene_date:scene.date} : {}), ...(scene?.jump ? {time_jump:scene.jump} : {}) };
+    });
 }
 
 function shiftRange(range, fromIndex, delta) {
@@ -566,6 +570,7 @@ function shiftSnapshotIndices(chat, fromIndex, delta) {
 
 function shiftStateIndices(state, fromIndex, delta) {
     shiftFailedInterval(state, fromIndex, delta);
+    if (state.timeless) state.timeless=shiftTimeless(state.timeless,i=>i>=fromIndex?i+delta:i);
     if (Number.isInteger(state.importantFactsAt) && state.importantFactsAt >= fromIndex) state.importantFactsAt += delta;
     if (Number.isInteger(state.world?.clockIndex) && state.world.clockIndex >= fromIndex) state.world.clockIndex += delta;
     if (state.processedThrough >= fromIndex) state.processedThrough += delta;
@@ -971,7 +976,7 @@ async function refreshBoundaries(chat, state, epoch) {
 }
 
 function applyAnalysisState(chat, state, result, indices = null) {
-    syncCalendarDate(chat, state);
+    if (!timelessActive(settings)) syncCalendarDate(chat, state);
     // Анализ видел только свою пачку сообщений, поэтому и время помечаем её
     // последним номером. Разбор всего чата (indices не задан) видел всё.
     const clockIndex = indices?.length ? indices[indices.length - 1] : chat.length - 1;
@@ -979,6 +984,15 @@ function applyAnalysisState(chat, state, result, indices = null) {
     // каждому сообщению, а анализ только оценивает его по пачке задним числом.
     applyWorldUpdate(state, result.world_update || result.world, clockIndex, { tieWins: !settings.infoblock });
     applyCalendarUpdates(state, result.calendar_updates || result.calendar, settings.trackCalendar, clockIndex, { tieWins: !settings.infoblock });
+    if (timelessActive(settings)) {
+        applyTimelessUpdate(state,result.timeless_update,indices||chat.map((_,i)=>i),clockIndex);
+        const temporal=state.timeless;
+        if (temporal?.at===clockIndex) {
+            state.calendar.currentDate=temporal.current.date||null; state.calendar.sourceMessageIndex=clockIndex;
+            if (temporal.current.clock) {state.world.clock=temporal.current.clock;state.world.clockIndex=clockIndex;state.world.timeOfDay=timeOfDayFromClock(state.world.clock);}
+            if (temporal.current.place && state.world.location!==temporal.current.place) {state.world.location=temporal.current.place;state.world.description='';state.world.indoor=null;}
+        }
+    }
     applyHealthUpdate(state, result.health_update || result.health, settings);
     applyRelationshipUpdate(state, result.relationship_update || result.relationship, settings);
     if (settings.trackImportantFacts) {
@@ -1360,7 +1374,7 @@ function updateArcInjection() {
     // сообщения пользователя, иначе модель про метку забывает.
     setExtensionPrompt(
         INFOBLOCK_PROMPT_KEY,
-        [narrativeContext, datePinActive() ? datePinInstruction() : '', settings.enabled && settings.infoblock ? infoblockInstruction(settings) : ''].filter(Boolean).join('\n\n'),
+        [narrativeContext, datePinActive() ? datePinInstruction(settings) : '', settings.enabled && settings.infoblock ? infoblockInstruction(settings) : ''].filter(Boolean).join('\n\n'),
         extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM,
     );
 }
@@ -1435,7 +1449,8 @@ async function processSceneTag(messageIndex) {
     storeScene(message, {
         ...scene,
         clock: state?.world?.clock || scene.clock,
-        date: settings.trackCalendar ? state?.calendar?.currentDate || scene.date : null,
+        date: settings.trackCalendar || timelessActive(settings) ? state?.calendar?.currentDate || scene.date : null,
+        ...(timelessActive(settings) ? { timeless: temporalHeaderView(state.timeless) } : {}),
         location: state?.world?.location || scene.location,
         description: state?.world?.description || scene.description,
         indoor: state?.world?.indoor ?? scene.indoor,
@@ -1707,6 +1722,7 @@ async function runManualAnalysis({ chat, state, indices, wholeChat = false, skip
         const draftState = wholeChat ? createState(chat) : structuredClone(state);
         if (wholeChat) {
             // Keep deliberate user edits and deletions even on an explicit rebuild.
+            if (!timelessActive(settings)) draftState.timeless = normalizeTimeless(state.timeless);
             draftState.importantFacts = settings.trackImportantFacts
                 ? normalizeFacts({ entries: state.importantFacts.entries.filter(fact => fact.locked), banned: state.importantFacts.banned })
                 : normalizeFacts(state.importantFacts);
@@ -1741,6 +1757,7 @@ async function runManualAnalysis({ chat, state, indices, wholeChat = false, skip
             for (const message of draftChat) if (message.extra) { delete message.extra.mnema_state; delete message.extra.mnema_facts_checkpoint; }
             for (const part of parts) part.indices = part.indices.map(index => rebuilt.indexMap.get(index));
             draftState.processedThrough = draftChat.length - 1;
+            draftState.timeless = shiftTimeless(draftState.timeless,i=>rebuilt.indexMap.get(i)??null);
             draftState.importantFactsAt = draftState.processedThrough;
             for (const [object, key] of [[draftState.world, 'clockIndex'], [draftState.calendar, 'sourceMessageIndex']]) {
                 if (Number.isInteger(object?.[key])) object[key] = rebuilt.indexMap.get(object[key]) ?? null;
@@ -1849,7 +1866,7 @@ async function refreshCalendarFromChat() {
     const chat = getContext()?.chat;
     const state = getState({ create: false });
     if (!Array.isArray(chat) || !state) return;
-    if (syncCalendarDate(chat, state)) await getContext().saveChat();
+    if (!timelessActive(settings) && syncCalendarDate(chat, state)) await getContext().saveChat();
     updateArcInjection();
     renderCalendar(state);
 }
@@ -2496,7 +2513,7 @@ function bindEvents() {
             return redrawInfoblockInPlace(this, messageId);
         }
         if (action === 'open') return openPopup();
-        if (action === 'edit') return sectionEditor.open();
+        if (action === 'edit') return sectionEditor.open(timelessActive(settings)?'timeless':'world');
         if (action === 'analyze') return analyzeOrRecheck();
         if (action === 'retry') return void processSceneTag(messageId);
         if (action === 'memory' || action === 'item') {
@@ -2581,7 +2598,7 @@ async function onChatChanged() {
         }
         validFailedInterval(chat, state);
         renderRetryControls();
-        syncCalendarDate(chat, state);
+        if (!timelessActive(settings)) syncCalendarDate(chat, state);
         await getContext().saveChat();
         if (await migrateArcMessages(chat, state)) return;
         if (settings.enabled && !isGenerating()) await applyArcVisibility(chat, state);

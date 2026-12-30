@@ -1,3 +1,4 @@
+import { timelessActive } from './timeless.js';
 import { readStoredScene } from './infoblock.js';
 
 // Модель, которая видит дату только в одной строке в конце контекста, легко
@@ -25,6 +26,11 @@ export function storyStampAt(chat, index, state, settings) {
     const calendar = state?.calendar;
     const world = state?.world;
     const current = recorded => !Number.isInteger(recorded) || index >= recorded;
+    if (timelessActive(settings)) {
+        const temporal = state?.timeless;
+        const stamp = Number.isInteger(temporal?.at) && index >= temporal.at ? temporal.current : stored?.timeless?.current;
+        if (stamp) return { date: stamp.date, clock: stamp.clock };
+    }
     const date = settings.trackCalendar
         ? (current(calendar?.sourceMessageIndex) ? calendar?.currentDate : stored?.date) || ''
         : '';
@@ -38,7 +44,8 @@ export function stampHeader({ date, clock }) {
 }
 
 // Правило для основной модели: строка служебная, её нужно соблюдать, а не писать.
-export function datePinInstruction() {
+export function datePinInstruction(settings = {}) {
+    if (timelessActive(settings)) return 'Recent messages may begin with a Mnema Story date and time header. It is the local destination date and time of THAT message, not the native timeline or actual real-world clock. Read in message order, not date order. Allow backward or forward jumps ONLY when the story actually travels; never confuse a historical reference, flashback, letter or planned trip with the current scene. Never write the header yourself.';
     return `Recent messages begin with a bracketed header "[${LABEL}: DD.MM.YYYY, HH:MM]" added by Mnema. It is the authoritative in-story date and time of that message: keep the story consistent with it, never jump to another month or year unless the story really moves time forward, and never write such a header yourself.`;
 }
 

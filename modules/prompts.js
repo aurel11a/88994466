@@ -1,3 +1,4 @@
+import { timelessActive, temporalView, timelessMemoryLines, TIMELESS_RULES, TIMELESS_SCHEMA } from './timeless.js';
 import { factView, FACT_RULES, FACT_SCHEMA } from './important-facts.js';
 import { compactJson, recentStoryJson, boundedLines, clipText } from './request-budget.js';
 import { secretRules } from './secrets.js';
@@ -39,6 +40,7 @@ export function memoryState(state, settings) {
         birthdays: state.calendar.birthdays.map(item => pick(item, ['person', 'monthDay', 'note'])),
         plans: state.calendar.plans.map(item => pick(item, ['title', 'date', 'time', 'details', 'kind'])),
     };
+    if (timelessActive(settings)) result.timeless = temporalView(state.timeless);
     if (settings.trackSecrets) {
         result.secrets = Object.fromEntries(['revealed', 'unrevealed'].map(key => [key, state.secrets[key].map(item => pick(item, ['title', 'summary', 'owner', 'knownBy', 'hiddenFrom']))]));
         // Общеизвестное — уже не тайна: для сверки дублей хватает названия и сути.
@@ -211,6 +213,10 @@ export function buildAnalysisPrompt({ state, settings, characterName, userName, 
         schema.calendar_updates = { current_date: 'YYYY-MM-DD', birthdays: [{ person: 'Name', date: 'MM-DD', note: 'Detail' }], plans: [{ title: 'Stable title', date: 'YYYY-MM-DD', time: 'HH:mm', details: 'Commitment', kind: 'personal', status: 'active' }] };
         instructions.push('Calendar: first establish current_date (YYYY-MM-DD), especially on the first scan. The year is the story\'s own year, whatever it is — 874, 1151, 1890 or 2310 are all valid; write it with four digits (0874). A world with its own reckoning is mapped onto ordinary months and days, keeping its own year number. Check the participant cards and scenario for the starting date, then advance it only by established story progression; the latest story evidence takes precedence. If a date is missing, actively look for anchors rather than silently skipping it. Never substitute the real-world date or invent an unsupported year/month/day. Resolve today, tomorrow, in two days and named weekdays relative to the story date at the time the plan was made, not the final date of a long scan. Include a date on every plan whose date is stated or calculable, and update existing undated plans by their exact title when an anchor becomes available. Unknown time does not justify omitting a known date. Calendar: explicit birthdays and plans only. A birthday of either protagonist stated in the participant profiles or the story is recorded under that protagonist\'s name exactly as the profile gives it; birthdays are never guessed. Use established story dates, never the real-world date. Reuse names/titles to update entries; omit unknown dates. Remove plans with status="completed" or "cancelled". Record every commitment, appointment, invitation, deadline or intention the characters actually agree on or announce, including vague ones: when the date or time is unknown, return the entry with just its title and details instead of dropping it. '
             + 'kind separates two different things and must not be guessed casually. kind="personal" is something the protagonists themselves agreed to, promised or intend to do — they can keep it, move it or break it. kind="world" is something the world does on its own schedule: a holiday, a season, a market day, an election, a deadline set by an institution, a scheduled inspection; it happens whether or not anyone attends. A personal plan to attend a world event is still personal — the event is the world entry, their decision to go is theirs. Public, religious, folk and seasonal holidays the whole country or world keeps are tracked in a separate holiday calendar: never record them as plans of either kind. Default to "personal" when a new entry is the protagonists\' own doing, and preserve the existing kind when updating an entry by title.');
+    }
+    if (sections && timelessActive(settings)) {
+        schema.timeless_update = TIMELESS_SCHEMA;
+        instructions.push(TIMELESS_RULES, 'For Timeless mode, calendar current_date follows the destination scene, even after an actual backward jump. Never reorder arc summaries by civil date: preserve the order of experienced messages and knowledge acquired by different versions of people.');
     }
     if (sections && settings.trackHealth) {
         schema.health_update = { satiety: { value: 70, label: 'Physical state' }, energy: { value: 60, label: 'Physical state' }, mood: { label: 'Mood', tone: 'neutral' }, injuries: [{ name: 'Stable condition name', severity: 'minor', details: 'Symptoms, limitations, treatment', status: 'active' }] };
@@ -751,6 +757,7 @@ export function buildMemoryInjection(state, settings, names = {}) {
     const nextPlan = nextPlans[0] || null;
 
     const values = [sceneTemplate(world, memory.calendar, settings.infoblock)];
+    if (memory.timeless) values.push(...timelessMemoryLines(state.timeless));
     if (memory.health) values.push(conditionLine(memory.health));
     if (memory.relationship) {
         const { ladder = [], phase, nextStep, stage } = memory.relationship;
@@ -833,6 +840,7 @@ export function buildMemoryInjection(state, settings, names = {}) {
     }
 
     const rules = [
+        memory.timeless ? 'Time travel: the current destination date governs local history; native date is separate. Follow the established journey rules and never force a jump or return. Preserve lived order and knowledge of each specific person/version; a younger self cannot remember a meeting that is still in their own future. Historical guidance is not plot canon or automatic character knowledge. Do not invent anachronisms or use knowledge that has not been acquired.' : '',
         `Scene: keep place, time and both outfits consistent; change what ${USER} wears only if ${USER} or the story does. A new place gets one full description — layout, light, atmosphere, objects; an unchanged one gets none.`,
         memory.health ? `Condition: let tiredness, hunger or an injury show in ${CHAR}'s pacing, patience and physical ability. It never fixes itself — only food, rest or treatment that actually happens in the story.` : '',
         memory.relationship ? `Relationship: the disposition above was worked out for ${CHAR} in particular from the tracked levels, so that you do not have to weigh the numbers yourself. Use it as ${CHAR}'s current calibration: it sets their guard, initiative, patience, what they offer unasked and what they keep back, and the scene is then written through it. Restating it is the one thing it is not for — never quote it, sum up the state of the bond, score it, or have anyone remark on how close the two have become; a reader should only be able to infer it from what ${CHAR} does. It is a baseline and not the last word: where the visible messages and the arc summaries in this chat hold something more recent or more particular — a quarrel, a betrayal just found out, a promise kept at a real cost — that governs the scene, and the level only says which way ${CHAR} leans once the story leaves it open. It covers ${CHAR} alone: never narrate, assign or resolve what ${USER} feels, decides or is ready for, and do not answer on their behalf. Preserve the established status. Do not skip a needed proposal, conversation or mutual agreement. Affection, flirting, kissing or sex alone do not make them a couple; being a couple does not imply engagement. When a transition fits the story, let ${CHAR} raise it naturally and leave ${USER} free to answer; never supply their consent or treat an unanswered proposal as accepted. The next milestone is a reminder, not a task for this reply or a required destination. Keep personality and behavior grounded in the character profile and scene: a high level is how the profile's own character shows warmth, never a different, softer person.` : '',

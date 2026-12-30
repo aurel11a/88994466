@@ -1,3 +1,4 @@
+import { timelessActive, normalizeTimeless } from './timeless.js';
 import { SECRET_OWNERS, secretLimit, secretCount, sameSecret } from './secrets.js';
 import { getContext } from '/scripts/extensions.js';
 import { arcMessageText } from './arc-summary.js';
@@ -13,6 +14,12 @@ const HOLIDAY_FIELDS = [field('title', 'Название'), field('date', 'Пе�
 const SECRET_STATUSES = [['unrevealed', 'Не раскрыт'], ['revealed', 'Раскрыт между героями'], ['public', 'Раскрыт полностью']];
 const secretStatusLabel = status => (SECRET_STATUSES.find(([key]) => key === status) || SECRET_STATUSES[0])[1];
 const SECTIONS = {
+    timeless: { title: 'Timeless', fields: [
+        field('origin.date','Исходная дата','date'),field('origin.clock','Исходное время','time'),field('origin.place','Исходное место'),
+        field('current.date','Дата назначения','date'),field('current.clock','Время назначения','time'),field('current.place','Место назначения'),
+        field('mode','Временная линия','select',[['','Не указана'],['native','Исходная'],['away','В путешествии']]),field('returnAt','Возвращение'),
+        ...[['era','Эпоха'],['setting','Общество'],['etiquette','Этикет'],['fashion','Одежда'],['language','Язык'],['dailyLife','Быт'],['technology','Технологии'],['politics','Исторический фон'],['currency','Валюта']].map(([key,label])=>field('context.'+key,label,'textarea'))
+    ], lists: [{key:'jumps',title:'Журнал путешествий',fields:[field('type','Род перехода','select',[['jump','Переход'],['controlled','Контролируемый переход'],['uncontrolled','Неконтролируемый переход'],['return','Возвращение']]),field('at','Номер сообщения','number'),field('from.date','Исходная дата','date'),field('from.clock','Исходное время','time'),field('from.place','Исходное место'),field('to.date','Дата назначения','date'),field('to.clock','Время назначения','time'),field('to.place','Место назначения'),field('note','Заметка','textarea')]},{key:'facts',title:'Память путешественников',fields:[field('title','Название'),field('type','Тип','select',[['knowledge','Знания'],['identity','Личность'],['object','Предмет'],['paradox','Парадокс'],['secret','Тайна']]),field('at','Номер сообщения','number'),field('date','Дата','date'),field('detail','Подробности','textarea'),field('knownBy','Кто знает'),field('hiddenFrom','От кого скрыто'),field('status','Статус','select',[['active','Активно'],['resolved','Разрешено']])]}] },
     world: { title: 'Мир и одежда', fields: [field('location', 'Локация'), field('description', 'Описание локации', 'textarea'), field('clock', 'Время', 'time'), field('indoor', 'Обстановка', 'select', [['', 'Неизвестно'], ['true', 'Внутри'], ['false', 'Снаружи']]), field('weather', 'Погода'), field('temperature', 'Температура, °C', 'number'), field('characterOutfit', 'Одежда персонажа', 'textarea'), field('userOutfit', 'Одежда персоны', 'textarea')] },
     relationship: {
         title: 'Отношения',
@@ -57,7 +64,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
     }
     function renderList(list) {
         const { section, draft, owner, expanded } = session;
-        const compact = ['arcs', 'pending', 'secrets', 'calendar', 'cast'].includes(section);
+        const compact = ['arcs', 'pending', 'secrets', 'calendar', 'cast', 'timeless'].includes(section);
         const rows = (draft[list.key] || []).map((item, index) => {
             if (section === 'secrets' && (item.owner || 'char') !== owner) return '';
             const token = list.key + ':' + index;
@@ -82,7 +89,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         const { section, draft, owner, context } = session;
         const definition = SECTIONS[section];
         const ownerSelector = section === 'secrets' ? `<label class="mnema-edit-field">Чьи секреты<select class="text_pole" id="mnema_edit_owner"><option value="user" ${owner === 'user' ? 'selected' : ''}>${escapeHtml(context.name1 || 'Персона')}</option><option value="char" ${owner === 'char' ? 'selected' : ''}>${escapeHtml(context.name2 || 'Персонаж')}</option><option value="world" ${owner === 'world' ? 'selected' : ''}>Мир</option></select></label>` : '';
-        dialog.innerHTML = `<form method="dialog"><header><h3>Редактировать: ${definition.title}</h3><button type="button" data-edit-close aria-label="Закрыть">×</button></header><p>Изменения сохранятся после нажатия «Сохранить».</p><label class="mnema-edit-field">Раздел<select class="text_pole" id="mnema_edit_section">${Object.entries(SECTIONS).map(([key, value]) => `<option value="${key}" ${key === section ? 'selected' : ''}>${value.title}</option>`).join('')}</select></label>${ownerSelector}<div class="mnema-edit-fields">${(definition.fields || []).map(def => inputHtml(def, get(draft, def.key))).join('')}</div>${(definition.lists || []).map(renderList).join('')}<footer><button class="menu_button" type="button" data-edit-close>Отмена</button><button class="menu_button" type="submit">Сохранить</button></footer></form>`;
+        dialog.innerHTML = `<form method="dialog"><header><h3>Редактировать: ${definition.title}</h3><button type="button" data-edit-close aria-label="Закрыть">×</button></header><p>Изменения сохранятся после нажатия «Сохранить».</p><label class="mnema-edit-field">Раздел<select class="text_pole" id="mnema_edit_section">${Object.entries(SECTIONS).filter(([key])=>key!=='timeless'||timelessActive(getSettings())).map(([key, value]) => `<option value="${key}" ${key === section ? 'selected' : ''}>${value.title}</option>`).join('')}</select></label>${ownerSelector}<div class="mnema-edit-fields">${(definition.fields || []).map(def => inputHtml(def, get(draft, def.key))).join('')}</div>${(definition.lists || []).map(renderList).join('')}<footer><button class="menu_button" type="button" data-edit-close>Отмена</button><button class="menu_button" type="submit">Сохранить</button></footer></form>`;
     }
     function collect() {
         const definition = SECTIONS[session.section];
@@ -162,6 +169,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             const kept = new Set(value.map(member => member.id));
             castBans = [...state.castMeta.bans, ...(state.cast || []).filter(member => !kept.has(member.id) && member.name).map(member => member.name)];
         }
+        if (section === 'timeless') { value.at = Math.max(0,context.chat.length-1); value.contextAt=value.at; if ([...value.jumps,...value.facts].some(v=>!Number.isInteger(v.at)||v.at<0||v.at>=context.chat.length)) return notify('Проверьте номера сообщений в журнале','error'); }
         if (section === 'world' || section === 'relationship') value.updatedAt = new Date().toISOString();
         // Правка руками — самый свежий источник времени: помечаем её концом
         // чата, иначе отставший анализ перебьёт только что выставленные часы.
@@ -197,7 +205,21 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
         const before = state[section];
         const beforeExtra = section === 'cast' ? structuredClone({ bans: state.castMeta.bans, birthdays: state.calendar.birthdays }) : null;
         const changedMessages = [];
+        const timeBefore = ['timeless','calendar','world'].includes(section) && timelessActive(getSettings()) ? structuredClone({ timeless: state.timeless, calendar: state.calendar, world: state.world }) : null;
         state[section] = normalized;
+        if (timeBefore) {
+            if (section==='timeless') {
+                state.calendar.currentDate=normalized.current.date||null; state.calendar.sourceMessageIndex=normalized.at;
+                state.world.clock=normalized.current.clock; state.world.clockIndex=normalized.at;
+                if (state.world.location!==normalized.current.place) {state.world.location=normalized.current.place;state.world.description='';state.world.indoor=null;}
+            } else {
+                const temporal=normalizeTimeless(state.timeless);
+                temporal.at=Math.max(0,context.chat.length-1);
+                temporal.current={date:state.calendar.currentDate||'',clock:state.world.clock,place:state.world.location};
+                if (temporal.mode==='native') temporal.origin={...temporal.current};
+                state.timeless=temporal;
+            }
+        }
         if (section === 'cast') {
             state.castMeta.bans = castBans;
             syncCastBirthdays(state);
@@ -221,6 +243,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
             notify('Изменения сохранены', 'success');
         } catch (error) {
             state[section] = before;
+            if (timeBefore) Object.assign(state,timeBefore);
             if (beforeExtra) { state.castMeta.bans = beforeExtra.bans; state.calendar.birthdays = beforeExtra.birthdays; }
             for (const { index, text } of changedMessages) context.chat[index].mes = text;
             dialog?.querySelectorAll('button').forEach(button => { button.disabled = false; });
@@ -269,6 +292,7 @@ export function createSectionEditor({ getSettings, getState, isBusy, onSaved }) 
                 if (session.section === 'gallery') item.kind = key === 'items' ? 'item' : 'memory';
                 if (session.section === 'secrets') { item.owner = session.owner; item.status = 'unrevealed'; }
                 if (key === 'holidays') Object.assign(item, newHoliday(), { id: item.id });
+                if (session.section==='timeless') Object.assign(item,{at:Math.max(0,session.context.chat.length-1),type:key==='jumps'?'jump':'knowledge',status:'active'});
                 session.expanded.add(`${key}:${session.draft[key].length}`);
                 session.draft[key].push(item); session.dirty = true; render();
             }

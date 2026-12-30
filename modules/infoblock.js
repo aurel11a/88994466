@@ -1,3 +1,5 @@
+import { timelessActive, applyTimelessScene, normalizeTimeless } from './timeless.js';
+import { timelessSectionsHtml } from './timeless-ui.js';
 import { infoblockTheme, themedInfoblockHeader } from './infoblock-themes.js';
 import { observatoryGauge } from './observatory-art.js';
 import { mountSecretCarousels } from './secret-pages.js';
@@ -27,14 +29,16 @@ export function infoblockInstruction(settings = {}) {
     return [
         'Add one line in exactly this format at the very end of your reply, listing ONLY the fields whose value actually changed in it:',
         '[MN: clock: HH:MM | location: place | setting: indoors/outdoors | weather: weather and temperature | description: full description of the new location | char_outfit: main character clothing | user_outfit: user character clothing'
-            + (settings.trackCalendar ? ' | date: DD.MM.YYYY | plan: commitment, DD.MM.YYYY HH:MM' : '')
+            + ((settings.trackCalendar || timelessActive(settings)) ? ' | date: DD.MM.YYYY' : '') + (settings.trackCalendar ? ' | plan: commitment, DD.MM.YYYY HH:MM' : '')
+            + (timelessActive(settings) ? ' | jump: controlled/uncontrolled/return/jump | origin_date: DD.MM.YYYY | origin_clock: HH:MM | return_at: established return time | era: historical era' : '')
             + (settings.trackSecrets ? ' | revealed: exact existing secret title' : '') + ']',
         'Mnema merges these changes into the state above and sends the result back next turn.',
         '- Omit unchanged and unknown fields; no placeholders. A missing field keeps its previous value. If nothing changed, omit the whole tag.',
         '- Never invent a replacement fact just to fill the tag, and never repeat unchanged details for bookkeeping.',
         '- clock is in-story time, never real-world time. Field values must not contain |, [ or ].',
         '- description belongs in the same tag as a location change: the new place exactly as you narrated it. Include char_outfit or user_outfit when clothing is first established or changes, with accessories and condition.',
-        settings.trackCalendar ? '- plan only for a new or changed commitment made in this scene; omit an unknown date.' : '- Calendar is off: omit date and plan.',
+        settings.trackCalendar ? '- plan only for a new or changed commitment made in this scene; omit an unknown date.' : '- Calendar is off: omit plan.' + (timelessActive(settings) ? '' : ' Omit date.'),
+        ...(timelessActive(settings) ? ['- date and clock are the local destination. For a real jump include jump and the arrival date, clock and place if established; use a four-digit year. Never tag a flashback, memory, future plan or letter as a real jump. origin_date and origin_clock are the native timeline only when newly established or changed, return_at only for an explicitly scheduled return. Do not invent these values.'] : []),
         ...(settings.trackSecrets ? ['- revealed only when an existing secret actually became known to both protagonists in this reply, including world secrets. Copy its title exactly, never its contents; suspicion and hints are not disclosure. Repeat the field for several disclosures.'] : []),
         '- Field values in the language of the story, labels in English. Write only the story: never explain, repeat or mention the tag.',
         'Example when only time changed: [MN: clock: 21:40]',
@@ -65,7 +69,7 @@ export function parseSceneTag(text, anchorIso = null) {
     const match = TAG.exec(String(text || ''));
     if (!match) return null;
     const parts = /^unchanged$/i.test(match[1].trim()) ? [] : match[1].split('|').map(part => part.trim());
-    const named = /^(?:clock|date|location|setting|weather|description|char_outfit|user_outfit|plan|revealed)\s*:/i.test(parts[0] || '');
+    const named = /^(?:clock|date|location|setting|weather|description|char_outfit|user_outfit|plan|revealed|jump|origin_date|origin_clock|return_at|era)\s*:/i.test(parts[0] || '');
     const optionalParts = named ? parts : parts.slice(5);
     const value = index => {
         const key = ['clock', 'date', 'location', 'setting', 'weather'][index];
@@ -86,7 +90,13 @@ export function parseSceneTag(text, anchorIso = null) {
     };
     const date = dateMatch ? isoFromParts(year, dateMatch[2], dateMatch[1]) : null;
 
+    const originRaw = /^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/.exec(optional('origin_date'));
     return {
+        jump: /^(controlled|uncontrolled|return|jump)$/.test(optional('jump').toLowerCase()) ? optional('jump').toLowerCase() : '',
+        originDate: originRaw ? isoFromParts(Number(originRaw[3]),originRaw[2],originRaw[1]) : null,
+        originClock: normalizeClock(optional('origin_clock')),
+        returnAt: optional('return_at').slice(0,120),
+        era: optional('era').slice(0,120),
         raw: match[0],
         clock: normalizeClock(value(0)),
         date,
@@ -159,6 +169,17 @@ export function storeScene(message, scene) {
 export function applySceneToState(state, scene, settings, messageIndex) {
     if (!state || !scene) return false;
     let changed = false;
+    if (timelessActive(settings)) {
+        const before = {date:state.calendar.currentDate,clock:state.world.clock,place:state.world.location};
+        const existing = normalizeTimeless(state.timeless);
+        if (scene.jump && (existing.at===null || messageIndex>=existing.at) && !existing.jumps.some(j=>j.at===messageIndex)) {
+            // Old century weather and time cannot survive an unknown arrival.
+            Object.assign(state.world,{clock:'',location:'',description:'',indoor:null,weather:'',temperature:null,clockIndex:messageIndex});
+            state.calendar.currentDate=null; state.calendar.sourceMessageIndex=messageIndex;
+            changed=true;
+        }
+        changed = applyTimelessScene(state,scene,messageIndex,before) || changed;
+    }
     const setWorld = (key, value) => {
         if (value === null || value === undefined || value === '' || state.world[key] === value) return;
         state.world[key] = value;
@@ -190,14 +211,14 @@ export function applySceneToState(state, scene, settings, messageIndex) {
     if (Number.isFinite(scene.temperature)) setWorld('temperature', scene.temperature);
     if (changed) state.world.updatedAt = new Date().toISOString();
 
-    if (settings.trackCalendar) {
+    if (settings.trackCalendar || timelessActive(settings)) {
         if (scene.date && scene.date !== state.calendar.currentDate) {
             state.calendar.currentDate = scene.date;
             state.calendar.sourceMessageIndex = messageIndex;
             state.calendar.viewOffsetWeeks = 0;
             changed = true;
         }
-        for (const plan of scene.plans || []) {
+        for (const plan of settings.trackCalendar ? (scene.plans || []) : []) {
             const existing = state.calendar.plans.find(item => item.title.toLowerCase() === plan.title.toLowerCase());
             if (existing) {
                 if (plan.date) existing.date = plan.date;
@@ -576,9 +597,9 @@ function actions(settings, busy = false) {
 }
 
 export function buildInfoblock({ scene, state, settings, live, busy, peek = new Set() }) {
-    if (live && state) scene = { ...scene, ...state.world, date: settings.trackCalendar ? state.calendar.currentDate : null };
+    if (live && state) scene = { ...scene, ...state.world, date: settings.trackCalendar || timelessActive(settings) ? state.calendar.currentDate : null, timeless: timelessActive(settings) ? state.timeless : undefined };
     if (!scene) {
-        scene = { ...(live ? state?.world : {}), date: live && settings.trackCalendar ? state?.calendar?.currentDate : null };
+        scene = { ...(live ? state?.world : {}), date: live && (settings.trackCalendar || timelessActive(settings)) ? state?.calendar?.currentDate : null };
     }
     const date = dateFromIso(scene.date);
     const theme = infoblockTheme(settings.infoblockTheme);
@@ -590,7 +611,7 @@ export function buildInfoblock({ scene, state, settings, live, busy, peek = new 
     return `<div class="mnema-ib mnema-ib-live${busy ? ' busy' : ''}" data-ib-theme="${theme}">
         <details class="mnema-ib-details" data-mnema-details="scene"><summary title="Раскрыть или свернуть состояние сцены">${head}</summary>
             <div class="mnema-ib-actions" role="group" aria-label="Действия Mnema">${busy ? '<span class="mnema-ib-working" role="status">Создаётся…</span>' : ''}${actions(settings, busy)}</div>
-            <div class="mnema-ib-body">${settings.trackCalendar ? offersHtml(state, { char: getContext()?.name2 || t('Персонаж'), user: getContext()?.name1 || t('Персона') }) : ''}${statusRows(state, settings, peek)}</div>
+            <div class="mnema-ib-body">${timelessActive(settings) ? timelessSectionsHtml(state.timeless) : ''}${settings.trackCalendar ? offersHtml(state, { char: getContext()?.name2 || t('Персонаж'), user: getContext()?.name1 || t('Персона') }) : ''}${statusRows(state, settings, peek)}</div>
         </details>
     </div>`;
 }
@@ -643,6 +664,13 @@ export function renderInfoblock(messageId, html) {
         setTrailFocus(trail, Number(previous.dataset.trailFocus));
     }
     mountSecretCarousels(block, existing);
+    const seal = block.querySelector('[data-timeless-seal]');
+    if (seal && block.classList.contains('mnema-ib-live')) seal.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        const scene = block.querySelector('details[data-mnema-details=scene]');
+        const journal = block.querySelector('details[data-mnema-details=timeless-journal]');
+        if (scene && journal) { const open = !scene.open || !journal.open; scene.open = true; journal.open = open; }
+    });
     if (existing) existing.replaceWith(block);
     else element.prepend(block);
 }
