@@ -3302,11 +3302,12 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-head {
     --timeless-date-band:2.55em; --timeless-seal-size:clamp(54px,4.7em,84px); --timeless-head-gap:.65em;
     --timeless-seal-shift:clamp(0px, calc(66cqi - 161.7px), calc(.9 * var(--timeless-seal-size)));
-    --timeless-seal-clearance:max(0px, calc(var(--timeless-seal-shift) - var(--timeless-head-gap)));
+    --timeless-seal-scale:1.2;
+    --timeless-seal-clearance:max(0px, calc(var(--timeless-seal-shift) + .1 * var(--timeless-seal-size) - var(--timeless-head-gap)));
     display:grid; grid-template-columns:var(--timeless-seal-size) minmax(0,1fr);
     align-items:start; gap:.35em var(--timeless-head-gap); padding:.35em .1em .45em;
 }
-.mnema-timeless-impression { position:relative; min-width:0; align-self:start; isolation:isolate; z-index:1; transform:translateX(var(--timeless-seal-shift)); }
+.mnema-timeless-impression { position:relative; min-width:0; align-self:start; isolation:isolate; z-index:1; transform:translateX(var(--timeless-seal-shift)) scale(var(--timeless-seal-scale)); transform-origin:center; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-inscription { gap:.28em; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-dateline { gap:.12em .36em; align-items:center; justify-content:center; flex-wrap:nowrap; min-height:var(--timeless-date-band); }
 .mnema-timeless-date-copy { display:flex; flex:0 1 auto; flex-wrap:wrap; justify-content:center; align-items:center; min-width:0; gap:.12em .36em; }

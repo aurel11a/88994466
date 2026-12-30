@@ -83,6 +83,7 @@ test('clock and standalone cloud share the same 18-unit optical bounds and unifo
 test('the seal moves within the left engraved rule, without moving the date or overflowing narrow screens',async()=>{
  const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
  assert.match(css,/--timeless-seal-shift:clamp\(0px, calc\(66cqi - 161\.7px\), calc\(\.9 \* var\(--timeless-seal-size\)\)\)/);
- assert.match(css,/\.mnema-timeless-impression\s*\{[^}]*transform:translateX\(var\(--timeless-seal-shift\)\)/);
+ assert.match(css,/\.mnema-timeless-impression\s*\{[^}]*transform:translateX\(var\(--timeless-seal-shift\)\) scale\(var\(--timeless-seal-scale\)\); transform-origin:center/);
+ assert.match(css,/--timeless-seal-scale:1\.2;/);
  assert.match(css,/\.mnema-timeless-local\s*\{[^}]*padding-inline:var\(--timeless-seal-clearance\)/);
 });
