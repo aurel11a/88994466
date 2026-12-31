@@ -85,9 +85,10 @@ function safeDetails(value, settings) {
 // настройке: он большой и содержит историю пользователя.
 export async function requestModel(messages, settings, maxTokens = 1000, label = 'model') {
     const started = performance.now();
-    maxTokens = Number.isFinite(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens) : 4096;
+    // 'provider' omits the extension's cap, rather than serializing null.
+    maxTokens = maxTokens === 'provider' ? undefined : Number.isFinite(maxTokens) && maxTokens > 0 ? Math.floor(maxTokens) : 4096;
     const size = byteLength(JSON.stringify(messages));
-    debugLog('request', label, `${settings.connectionMode === 'manual' ? `manual: ${settings.model}` : `profile: ${settings.profileId}`} · ${size} bytes · max ${maxTokens} tokens`, settings.debugPrompts ? messages : undefined);
+    debugLog('request', label, `${settings.connectionMode === 'manual' ? `manual: ${settings.model}` : `profile: ${settings.profileId}`} · ${size} bytes · ${maxTokens === undefined ? 'provider output limit (no Mnema cap)' : `max ${maxTokens} tokens`}`, settings.debugPrompts ? messages : undefined);
     try {
         const text = await sendModelRequest(messages, settings, maxTokens);
         debugLog('response', label, `${Math.round(performance.now() - started)} ms · ${text.length} chars`, settings.debugPrompts ? text : undefined);
@@ -115,6 +116,38 @@ export async function requestJsonWithOutputRetry(messages, settings, initialToke
                 throw new OutputTokenLimitError(`${error.message} — повтор до ${budgets[i]} токенов не помог. Проверьте лимит модели или профиля подключения.`);
             }
             debugLog('warn', label, `Output limit reached; retrying only this request: ${budgets[i]} → ${budgets[i + 1]} tokens`);
+        }
+    }
+}
+
+// Arc consolidation is not a fixed-size interval analysis. Let the provider
+// choose its output allowance. Some APIs require a numeric allowance or have
+// a small default; retry just this request with an adaptive budget in that case.
+// Never apply incomplete JSON or retry unrelated errors.
+export async function requestArcJson(messages, settings, label = 'arc') {
+    const initialBudget = Math.max(8192, Math.ceil(byteLength(JSON.stringify(messages)) / 2));
+    let budget = 'provider';
+    if (settings.connectionMode === 'profile' && settings.profileId) {
+        // Native Claude and text-completion transports require a numeric limit.
+        const service = ConnectionManagerRequestService;
+        const profile = service.getProfile?.(settings.profileId);
+        const api = profile && service.validateProfile?.(profile);
+        if (api?.source === 'claude' || api?.selected === 'textgenerationwebui') budget = initialBudget;
+    }
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return parseJsonResponse(await requestModel(messages, settings, budget, label));
+        } catch (error) {
+            const missingBudget = budget === 'provider' &&
+                /(?:max[_ ](?:completion[_ ])?tokens|maxOutputTokens|max_new_tokens).{0,80}(?:required|missing|must be (?:provided|specified|set|a positive|an integer))|(?:required|missing).{0,80}(?:max[_ ](?:completion[_ ])?tokens|maxOutputTokens|max_new_tokens)/i.test(error.message);
+            if (!(error instanceof OutputTokenLimitError) && !missingBudget) throw error;
+            if (attempt >= 2) {
+                if (error instanceof OutputTokenLimitError) throw new OutputTokenLimitError(`${error.message} — API не завершил сводку даже после увеличения бюджета до ${budget} токенов. Исходная память сохранена.`);
+                throw error;
+            }
+            const next = budget === 'provider' ? initialBudget : budget * 2;
+            debugLog('warn', label, `Provider requested a larger output allowance; retrying only this arc request with ${next} tokens`);
+            budget = next;
         }
     }
 }

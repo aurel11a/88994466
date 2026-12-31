@@ -24,10 +24,10 @@ assert.ok(byteLength(clipText('🌙'.repeat(100), 37)) <= 37);
 
 globalThis.profileTransport = async () => ({ choices: [{ message: { content: '{"ok":true}' } }] });
 const modelCode = (await src('modules/model-api.js'))
-    .replace("import { ConnectionManagerRequestService } from '/scripts/extensions/shared.js';", 'const ConnectionManagerRequestService = { constructPrompt: x => x, sendRequest: (...args) => globalThis.profileTransport(...args) };')
+    .replace("import { ConnectionManagerRequestService } from '/scripts/extensions/shared.js';", 'const ConnectionManagerRequestService = { constructPrompt: x => x, sendRequest: (...args) => globalThis.profileTransport(...args), getProfile: () => globalThis.testProfile, validateProfile: x => x };')
     .replace("'./request-budget.js'", JSON.stringify(budgetUrl))
     .replace("import { debugLog } from './debug-log.js';", 'const debugLog = () => {};');
-const { requestModel, readModelResponse, parseJsonResponse, requestJsonWithOutputRetry, OutputTokenLimitError } = await import(moduleUrl(modelCode));
+const { requestModel, readModelResponse, parseJsonResponse, requestJsonWithOutputRetry, requestArcJson, OutputTokenLimitError } = await import(moduleUrl(modelCode));
 assert.equal(readModelResponse({ choices: [{ message: { content: [{ type: 'text', text: 'hello' }] } }] }), 'hello');
 assert.equal(readModelResponse({ content: [{ type: 'thinking', thinking: 'hidden' }, { type: 'text', text: 'answer' }] }), 'answer');
 assert.equal(readModelResponse({ results: [{ text: 'answer' }] }), 'answer');
@@ -109,3 +109,64 @@ globalThis.profileTransport = async (_, __, maxTokens) => {
 await assert.rejects(requestJsonWithOutputRetry(messages, profile, 3072, 'backfill'), /полный JSON/);
 assert.deepEqual(attempts, [3072]);
 console.log('Output budget retry tests passed (profile/manual, cancellation, exhaustion, unrelated errors).');
+
+
+// Arc-specific regression: both transport paths omit the extension cap. A
+// provider-side truncation retries with a larger allowance, not 2400 again.
+attempts = [];
+globalThis.profileTransport = async (_, __, maxTokens) => {
+    attempts.push(maxTokens);
+    return attempts.length < 3 ? response('{"summary":', 'length') : response('{"summary":"complete arc"}', 'stop');
+};
+assert.deepEqual(await requestArcJson(messages, profile, 'arc'), { summary: 'complete arc' });
+assert.deepEqual(attempts, [undefined, 8192, 16384]);
+
+attempts = [];
+globalThis.fetch = async (_, options) => {
+    const body = JSON.parse(options.body);
+    attempts.push(Object.hasOwn(body, 'max_tokens'));
+    return new Response(JSON.stringify(response('{"summary":"complete arc"}', 'stop')));
+};
+assert.deepEqual(await requestArcJson(messages, manual, 'arc:part'), { summary: 'complete arc' });
+assert.deepEqual(attempts, [false]);
+
+attempts = [];
+globalThis.fetch = async (_, options) => {
+    const body = JSON.parse(options.body);
+    attempts.push(body.max_tokens);
+    if (attempts.length === 1) return new Response(JSON.stringify({ error: { message: 'max_tokens is required' } }), { status: 400 });
+    return new Response(JSON.stringify(response('{"summary":"complete arc"}', 'stop')));
+};
+assert.deepEqual(await requestArcJson(messages, manual), { summary: 'complete arc' });
+assert.deepEqual(attempts, [undefined, 8192]);
+
+attempts = [];
+globalThis.profileTransport = async (_, __, maxTokens) => {
+    attempts.push(maxTokens);
+    return response('{"summary":', 'stop');
+};
+await assert.rejects(requestArcJson(messages, profile), /полный JSON/);
+assert.deepEqual(attempts, [undefined]);
+
+globalThis.testProfile = { source: 'claude', selected: 'openai' };
+attempts = [];
+globalThis.profileTransport = async (_, __, maxTokens) => {
+    attempts.push(maxTokens);
+    return response('{"summary":"complete arc"}', 'stop');
+};
+assert.deepEqual(await requestArcJson(messages, profile), { summary: 'complete arc' });
+assert.deepEqual(attempts, [8192]);
+delete globalThis.testProfile;
+
+attempts = [];
+globalThis.profileTransport = async (_, __, maxTokens) => {
+    attempts.push(maxTokens);
+    return response('{"summary":', 'length');
+};
+await assert.rejects(requestArcJson(messages, profile), OutputTokenLimitError);
+assert.deepEqual(attempts, [undefined, 8192, 16384]);
+
+const indexSource = await src('index.js');
+assert.match(indexSource, /requestArcJson\(buildArcPrompt\(.+?'arc:part'\)/);
+assert.match(indexSource, /requestArcJson\(messages, settings, 'arc'\)/);
+console.log('Arc output allowance regression tests passed.');

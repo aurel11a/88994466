@@ -36,7 +36,7 @@ import { isRussianUi, observeTranslation, t, tLang } from './modules/i18n.js';
 import { buildAnalysisPrompt as composeAnalysisPrompt, buildArcPrompt, buildBehaviorPrompt, buildMemoryInjection } from './modules/prompts.js';
 import { menuHtml, popupHtml } from './modules/template.js';
 import { applyCalendarUpdates, dateFromIso, formatCalendarDate, renderCalendar, syncCalendarDate } from './modules/calendar.js';
-import { fetchModels, parseJsonResponse, requestModel, requestJsonWithOutputRetry } from './modules/model-api.js';
+import { fetchModels, parseJsonResponse, requestModel, requestJsonWithOutputRetry, requestArcJson } from './modules/model-api.js';
 import { applyGalleryUpdates, applyHealthUpdate, applyRelationshipUpdate, applySecretsUpdate, applyWorldUpdate, createState, getState, normalizeState, reconcileStateWithChat, storeSnapshot, timeOfDayFromClock } from './modules/state.js';
 import { arcLanguage, arcMessageText, normalizeRecap, recapMarkdown, resolvedThreadIndices } from './modules/arc-summary.js';
 import { createRenderer } from './modules/renderer.js';
@@ -61,7 +61,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.7';
+const MNEMA_VERSION = '0.10.8';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -1038,7 +1038,7 @@ async function requestArcSummary(noteSummaries, fallbackTitle, openThreads = [])
         const reduced = [];
         for (const group of groups) {
             if (group.length === 1) { reduced.push(notes[group[0]]); continue; }
-            const partial = parseJsonResponse(await requestModel(buildArcPrompt(group.map(index => notes[index]), participants), settings, 2400, 'arc:part'));
+            const partial = await requestArcJson(buildArcPrompt(group.map(index => notes[index]), participants), settings, 'arc:part');
             if (!String(partial.summary || '').trim()) throw new Error('В промежуточной сводке отсутствует summary');
             reduced.push(clipText([partial.summary, recapMarkdown(normalizeRecap(partial.recap))].join('\n'), 6000));
         }
@@ -1048,7 +1048,7 @@ async function requestArcSummary(noteSummaries, fallbackTitle, openThreads = [])
     // Keep numbering aligned with the actual list supplied to the model.
     openThreads = openThreads.slice(0, 40);
     const messages = buildArcPrompt(notes, participants, openThreads.map(thread => clipText(thread.text, 500)));
-    const result = parseJsonResponse(await requestModel(messages, settings, 2400, 'arc'));
+    const result = await requestArcJson(messages, settings, 'arc');
     const summary = clipText(String(result.summary || '').trim(), 8000);
     if (!summary) throw new Error('В ответе модели отсутствует summary');
     return {
