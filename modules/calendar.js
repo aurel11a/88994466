@@ -1,3 +1,4 @@
+import { storyText } from './date-verification.js';
 import { escapeHtml, isNativeSystemMessage } from './utils.js';
 import { isRussianUi, t } from './i18n.js';
 import { isWorldPlan, planKind } from './config.js';
@@ -130,7 +131,7 @@ function detectStoryDate(chat, previousDate = null) {
         // Скрытые сообщения дату всё ещё задают: их спрятали из промпта, но из
         // истории они никуда не делись. Пропускаем только системные.
         if (!message?.mes || message.extra?.mnema_arc_id || isNativeSystemMessage(message)) continue;
-        const text = String(message.mes);
+        const text = storyText(message.mes);
         for (const candidate of extractDateCandidates(text, anchor)) {
             const nearby = text.slice(Math.max(0, candidate.index - 55), candidate.index + candidate.raw.length + 55).toLowerCase();
             const currentMarker = /(?:сегодня|текущ(?:ая|ую|ей)\s+дат|дата\s*[:—-]|на дворе|настал[оиа]?|утро|вечер|ночь|today|current date|date\s*[:—-])/iu.test(nearby);
@@ -142,14 +143,20 @@ function detectStoryDate(chat, previousDate = null) {
     return best;
 }
 
-export function syncCalendarDate(chat, state) {
+export function calendarDateCandidate(chat, state) {
     const detected = detectStoryDate(chat, state.calendar.currentDate);
-    if (!detected) return false;
-    if (Number.isInteger(state.calendar.sourceMessageIndex) && detected.messageIndex < state.calendar.sourceMessageIndex) return false;
-    const nextDate = isoDate(detected.date);
-    if (nextDate === state.calendar.currentDate && detected.messageIndex === state.calendar.sourceMessageIndex) return false;
-    state.calendar.currentDate = nextDate;
-    state.calendar.sourceMessageIndex = detected.messageIndex;
+    if (!detected) return null;
+    if (Number.isInteger(state.calendar.sourceMessageIndex) && detected.messageIndex < state.calendar.sourceMessageIndex) return null;
+    const date = isoDate(detected.date);
+    if (date === state.calendar.currentDate) return null;
+    return { date, at: detected.messageIndex };
+}
+
+export function commitCalendarDate(state, date, at) {
+    if (!dateFromIso(date) || (Number.isInteger(state.calendar.sourceMessageIndex) && at < state.calendar.sourceMessageIndex)) return false;
+    if (date === state.calendar.currentDate) return false;
+    state.calendar.currentDate = date;
+    state.calendar.sourceMessageIndex = at;
     state.calendar.viewOffsetWeeks = 0;
     return true;
 }
@@ -159,7 +166,7 @@ export function applyCalendarUpdates(state, updates, enabled = true, messageInde
     const currentDate = dateFromIso(updates.current_date ?? updates.currentDate);
     const recorded = state.calendar.sourceMessageIndex;
     const fresher = !state.calendar.currentDate || (Number.isInteger(messageIndex) && (!Number.isInteger(recorded) || (tieWins ? messageIndex >= recorded : messageIndex > recorded)));
-    if (currentDate && fresher) {
+    if (currentDate && fresher && isoDate(currentDate) !== state.calendar.currentDate) {
         state.calendar.currentDate = isoDate(currentDate);
         state.calendar.sourceMessageIndex = messageIndex;
         state.calendar.viewOffsetWeeks = 0;

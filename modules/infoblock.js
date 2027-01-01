@@ -34,7 +34,7 @@ export function infoblockInstruction(settings = {}) {
             + (settings.trackSecrets ? ' | revealed: exact existing secret title' : '') + ']',
         'Mnema merges these changes into the state above and sends the result back next turn.',
         '- Omit unchanged and unknown fields; no placeholders. A missing field keeps its previous value. If nothing changed, omit the whole tag.',
-        '- Never invent a replacement fact just to fill the tag, and never repeat unchanged details for bookkeeping.',
+        '- Never invent a replacement fact just to fill the tag, and never repeat unchanged details for bookkeeping. The date may change only if actual narrative evidence establishes the new current day; do not use dates mentioned in plans, memories or dialogue about other days.',
         '- clock is in-story time, never real-world time. Field values must not contain |, [ or ].',
         '- description belongs in the same tag as a location change: the new place exactly as you narrated it. Include char_outfit or user_outfit when clothing is first established or changes, with accessories and condition.',
         settings.trackCalendar ? '- plan only for a new or changed commitment made in this scene; omit an unknown date.' : '- Calendar is off: omit plan.' + (timelessActive(settings) ? '' : ' Omit date.'),
@@ -212,7 +212,7 @@ export function applySceneToState(state, scene, settings, messageIndex) {
     if (changed) state.world.updatedAt = new Date().toISOString();
 
     if (settings.trackCalendar || timelessActive(settings)) {
-        if (scene.date && scene.date !== state.calendar.currentDate) {
+        if (scene.date && scene.date !== state.calendar.currentDate && (!Number.isInteger(state.calendar.sourceMessageIndex) || messageIndex >= state.calendar.sourceMessageIndex)) {
             state.calendar.currentDate = scene.date;
             state.calendar.sourceMessageIndex = messageIndex;
             state.calendar.viewOffsetWeeks = 0;

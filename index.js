@@ -1,3 +1,4 @@
+import { createDateVerifier, validStoryDate, storyText, dateEvidence } from './modules/date-verification.js';
 import { inspectMemory, textSize, validCompression } from './modules/memory-health.js';
 import { applyFactUpdates, deleteFact, editFact, factView, FACT_RULES, FACT_REVIEW_RULES, FACT_SCHEMA, FACT_LIMIT, FACT_BYTES, normalizeFacts, reviewFactRemovals, summarySources, toggleFactLock } from './modules/important-facts.js';
 import { intervalStatus, statusPlacement } from './modules/interval-status.js';
@@ -35,7 +36,7 @@ import { clampPercent, escapeHtml, notify, resolveSurfaceColor } from './modules
 import { isRussianUi, observeTranslation, t, tLang } from './modules/i18n.js';
 import { buildAnalysisPrompt as composeAnalysisPrompt, buildArcPrompt, buildBehaviorPrompt, buildMemoryInjection } from './modules/prompts.js';
 import { menuHtml, popupHtml } from './modules/template.js';
-import { applyCalendarUpdates, dateFromIso, formatCalendarDate, renderCalendar, syncCalendarDate } from './modules/calendar.js';
+import { applyCalendarUpdates, dateFromIso, formatCalendarDate, renderCalendar, calendarDateCandidate, commitCalendarDate } from './modules/calendar.js';
 import { fetchModels, parseJsonResponse, requestModel, requestJsonWithOutputRetry, requestArcJson } from './modules/model-api.js';
 import { applyGalleryUpdates, applyHealthUpdate, applyRelationshipUpdate, applySecretsUpdate, applyWorldUpdate, createState, getState, normalizeState, reconcileStateWithChat, storeSnapshot, timeOfDayFromClock } from './modules/state.js';
 import { arcLanguage, arcMessageText, normalizeRecap, recapMarkdown, resolvedThreadIndices } from './modules/arc-summary.js';
@@ -61,7 +62,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.9';
+const MNEMA_VERSION = '0.10.10';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -557,7 +558,7 @@ function closePopup() {
 function serializeMessages(chat, indices) {
     return indices.map(index => {
         const scene=timelessActive(settings) ? readStoredScene(chat[index]) : null;
-        return { index, speaker: messageLabel(chat, index), role: chat[index].is_user ? 'user' : 'assistant', text: String(chat[index].mes || ''), ...(scene?.date ? {scene_date:scene.date} : {}), ...(scene?.jump ? {time_jump:scene.jump} : {}) };
+        return { index, speaker: messageLabel(chat, index), role: chat[index].is_user ? 'user' : 'assistant', text: storyText(chat[index].mes), ...(scene?.date ? {scene_date:scene.date} : {}), ...(scene?.jump ? {time_jump:scene.jump} : {}) };
     });
 }
 
@@ -799,7 +800,8 @@ async function analyzeBatchOnce(chat, state, indices, epoch, options = {}) {
     const note = { range: [indices[0], indices[indices.length - 1]], summary, closeArc, arcReason: String(result.arc_reason || '').trim(), createdAt: new Date().toISOString() };
     if (Number.isInteger(replaceNote) && state.pending.eventNotes[replaceNote]) state.pending.eventNotes[replaceNote] = note;
     else state.pending.eventNotes.push(note);
-    applyAnalysisState(chat, state, result, indices);
+    await applyAnalysisState(chat, state, result, indices, () => epoch === chatEpoch && getContext()?.chat === chat);
+    if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время проверки даты');
     await refreshBehavior(chat, state, epoch);
     await refreshHolidays(chat, state, epoch);
     await refreshPeople(chat, state, epoch, indices[indices.length - 1]);
@@ -906,9 +908,12 @@ async function onCharacterReply() {
     const epoch = chatEpoch;
     const current = () => epoch === chatEpoch && getContext()?.chat === chat;
     const names = { char: context.name2, user: context.name1 };
-    const occasions = state.occasions;
     occasionBusy = true;
     try {
+        const last = lastCharacterMessageIndex(chat);
+        if (settings.infoblock && last >= 0 && hasSceneTag(sceneTagSource(chat[last]))) await processSceneTag(last);
+        if (!current()) return;
+        const occasions = state.occasions;
         occasions.turn += 1;
         consumeVoice(state);
         expireOccasions(state);
@@ -985,20 +990,110 @@ async function refreshBoundaries(chat, state, epoch) {
     }
 }
 
-function applyAnalysisState(chat, state, result, indices = null) {
-    if (!timelessActive(settings)) syncCalendarDate(chat, state);
-    // Анализ видел только свою пачку сообщений, поэтому и время помечаем её
-    // последним номером. Разбор всего чата (indices не задан) видел всё.
+// Use the very same configured Extra API/model as interval analysis.
+const verifyDate = createDateVerifier(
+    async prompt => parseJsonResponse(await requestModel(prompt, settings, 800, 'date:verify')),
+    { onDecision: decision => debugLog(decision.approved ? 'info' : 'warn', 'date:verify',
+        `${decision.previous || '?'} → ${decision.proposed || '?'}: ${decision.approved ? 'confirmed' : 'rejected'}`,
+        settings.debugPrompts ? decision : undefined) },
+);
+
+function dateAnchor(state) {
+    return { previous: state.calendar.currentDate || null, previousIndex: state.calendar.sourceMessageIndex };
+}
+function sameDateAnchor(state, anchor) {
+    return state.calendar.currentDate === anchor.previous && state.calendar.sourceMessageIndex === anchor.previousIndex;
+}
+function dateSourceFresh(state, at) {
+    return !Number.isInteger(state.calendar.sourceMessageIndex) || at >= state.calendar.sourceMessageIndex;
+}
+async function checkDateProposal(chat, state, at, proposed, jump = '', { current = () => true, anchor = dateAnchor(state) } = {}) {
+    if (!current() || !dateSourceFresh(state, at)) return false;
+    if (!jump && proposed === anchor.previous) return true;
+    const source = chat[at], evidence = JSON.stringify(dateEvidence(chat, at, anchor.previousIndex));
+    const approved = await verifyDate({ chat, through: at, proposed, jump, ...anchor });
+    return approved && current() && chat[at] === source && evidence === JSON.stringify(dateEvidence(chat, at, anchor.previousIndex)) && (sameDateAnchor(state, anchor) || (!jump && state.calendar.currentDate === proposed));
+}
+
+async function syncVerifiedCalendarDate(chat, state, current = () => true, through = chat.length - 1) {
+    if (!settings.enabled || !settings.trackCalendar || timelessActive(settings)) return false;
+    const candidate = calendarDateCandidate(through < chat.length - 1 ? chat.slice(0, through + 1) : chat, state);
+    if (!candidate) return false;
+    if (!await checkDateProposal(chat, state, candidate.at, candidate.date, '', { current })) return false;
+    return current() && commitCalendarDate(state, candidate.date, candidate.at);
+}
+
+// Timeless interval recovery may report actual jumps that the live tag missed.
+// Verify the jump itself and its arrival, not just the final calendar field.
+async function verifiedTimelessUpdate(chat, state, update, indices, at, current) {
+    if (!update || typeof update !== 'object') return update;
+    const clean = structuredClone(update), anchor = dateAnchor(state);
+    const temporal = normalizeTimeless(state.timeless);
+    const allowed = new Set(indices);
+    const accepted = [];
+    let prior = anchor.previous, priorAt = anchor.previousIndex;
+    for (const jump of (Array.isArray(clean.jumps) ? clean.jumps : []).sort((a,b) => a.at-b.at)) {
+        if (!allowed.has(jump?.at)) continue;
+        const existing = temporal.jumps.find(item => item.at === jump.at);
+        const destination = validStoryDate(jump?.to?.date);
+        if (existing && existing.type === jump.type && (!destination || destination === existing.to.date)) { accepted.push(jump); continue; }
+        // Historical jump recovery is judged against the prior lived scene, not a later date.
+        const earlier = Number.isInteger(priorAt) && jump.at < priorAt;
+        const previous = earlier ? (existing?.from?.date || null) : prior;
+        const previousIndex = earlier ? null : priorAt;
+        if (!current()) return null;
+        const evidence = JSON.stringify(dateEvidence(chat, jump.at, previousIndex));
+        const approved = await verifyDate({ chat, through: jump.at, previous, previousIndex, proposed: destination, jump: jump.type });
+        if (!approved || evidence !== JSON.stringify(dateEvidence(chat, jump.at, previousIndex)) || !current() || !sameDateAnchor(state, anchor)) continue;
+        accepted.push(jump);
+        if (!earlier) { prior = destination; priorAt = jump.at; }
+    }
+    clean.jumps = accepted;
+    const candidate = validStoryDate(clean.current?.date);
+    const fresh = dateSourceFresh(state, at);
+    if (candidate && candidate !== anchor.previous && fresh) {
+        const lastJump = accepted.findLast(jump => jump.at >= (anchor.previousIndex ?? -1) && validStoryDate(jump.to?.date) === candidate);
+        const approved = lastJump || await checkDateProposal(chat, state, at, candidate, '', { current, anchor });
+        if (!approved) {
+            delete clean.current.date; delete clean.origin; delete clean.mode; delete clean.context; delete clean.return_at;
+        }
+    } else if (clean.current?.date && (!candidate || !fresh)) delete clean.current.date;
+    if (Array.isArray(update.jumps) && update.jumps.length && !accepted.length) {
+        // A rejected travel claim cannot silently change mode or era.
+        delete clean.origin; delete clean.mode; delete clean.context; delete clean.return_at;
+    }
+    return current() && sameDateAnchor(state, anchor) ? clean : null;
+}
+
+async function applyAnalysisState(chat, state, result, indices = null, current = () => true) {
     const clockIndex = indices?.length ? indices[indices.length - 1] : chat.length - 1;
-    // При включённом инфоблоке время ведёт метка основной модели: она идёт по
-    // каждому сообщению, а анализ только оценивает его по пачке задним числом.
+    if (!timelessActive(settings)) await syncVerifiedCalendarDate(chat, state, current, clockIndex);
+    if (!current()) return;
+    let calendar = result.calendar_updates || result.calendar;
+    if (settings.trackCalendar && calendar && typeof calendar === 'object') {
+        const raw = calendar.current_date ?? calendar.currentDate;
+        const proposed = validStoryDate(raw);
+        if (raw && (!proposed || timelessActive(settings) || (proposed !== state.calendar.currentDate && !await checkDateProposal(chat, state, clockIndex, proposed, '', { current })))) {
+            calendar = { ...calendar };
+            delete calendar.current_date; delete calendar.currentDate;
+        }
+        // Timeless has a single authoritative current date in its temporal update.
+        if (timelessActive(settings)) { calendar = { ...calendar }; delete calendar.current_date; delete calendar.currentDate; }
+    }
+    const temporalUpdate = timelessActive(settings) ? await verifiedTimelessUpdate(chat, state, result.timeless_update, indices || chat.map((_,i)=>i), clockIndex, current) : null;
+    if (!current()) return;
     applyWorldUpdate(state, result.world_update || result.world, clockIndex, { tieWins: !settings.infoblock });
-    applyCalendarUpdates(state, result.calendar_updates || result.calendar, settings.trackCalendar, clockIndex, { tieWins: !settings.infoblock });
+    applyCalendarUpdates(state, calendar, settings.trackCalendar, clockIndex, { tieWins: !settings.infoblock });
     if (timelessActive(settings)) {
-        applyTimelessUpdate(state,result.timeless_update,indices||chat.map((_,i)=>i),clockIndex);
+        const before = state.timeless?.current?.date || null;
+        if (temporalUpdate) applyTimelessUpdate(state,temporalUpdate,indices||chat.map((_,i)=>i),clockIndex);
         const temporal=state.timeless;
-        if (temporal?.at===clockIndex) {
-            state.calendar.currentDate=temporal.current.date||null; state.calendar.sourceMessageIndex=clockIndex;
+        if (temporalUpdate && temporal?.at===clockIndex && dateSourceFresh(state, clockIndex)) {
+            const next = temporal.current.date || null;
+            const verifiedUnknownJump = temporalUpdate.jumps?.some(jump => jump.at >= (state.calendar.sourceMessageIndex ?? -1) && !validStoryDate(jump.to?.date));
+            if ((next || verifiedUnknownJump) && (next !== before || next !== state.calendar.currentDate)) {
+                state.calendar.currentDate=next; state.calendar.sourceMessageIndex=clockIndex;
+            }
             if (temporal.current.clock) {state.world.clock=temporal.current.clock;state.world.clockIndex=clockIndex;state.world.timeOfDay=timeOfDayFromClock(state.world.clock);}
             if (temporal.current.place && state.world.location!==temporal.current.place) {state.world.location=temporal.current.place;state.world.description='';state.world.indoor=null;}
         }
@@ -1460,7 +1555,7 @@ function decorateInfoblocks() {
 }
 
 async function processSceneTag(messageIndex) {
-    if (!settings.infoblock) return false;
+    if (!settings.enabled || !settings.infoblock) return false;
     const context = getContext();
     const message = context?.chat?.[messageIndex];
     if (!message || message.is_user || message.is_system) return false;
@@ -1470,7 +1565,23 @@ async function processSceneTag(messageIndex) {
     // A carried-forward snapshot is not proof that the final reply was parsed.
     // Streaming, edits and swipes can append a new tag after that snapshot.
     if (!parsed && readStoredScene(message)) { renderInfoblockFor(messageIndex); return false; }
-    const scene = parsed || {};
+    let scene = parsed || {};
+    const epoch = chatEpoch, chat = context.chat;
+    const source = sceneTagSource(message) || message.mes;
+    const current = () => epoch === chatEpoch && getContext()?.chat === chat && chat[messageIndex] === message && (sceneTagSource(message) || message.mes) === source;
+    const temporalJump = timelessActive(settings) ? scene.jump : '';
+    if ((settings.trackCalendar || timelessActive(settings)) && (scene.date && scene.date !== state.calendar.currentDate || temporalJump)) {
+        const approved = await checkDateProposal(chat, state, messageIndex, scene.date || null, temporalJump, { current });
+        if (!current()) return false;
+        if (!approved) {
+            // Preserve a genuine jump with an unknown arrival, but never trust a made-up date.
+            const unknownArrival = temporalJump && scene.date && await checkDateProposal(chat, state, messageIndex, null, temporalJump, { current });
+            if (!current()) return false;
+            const reparsed = parseSceneTag(source, state.calendar.currentDate) || scene;
+            scene = { ...reparsed, date: null, jump: unknownArrival ? temporalJump : '', originDate: null, originClock: '', returnAt: '', era: '' };
+            if (!unknownArrival && temporalJump) scene = { ...scene, clock: '', location: '', description: '', indoor: null, weather: '', temperature: null };
+        }
+    }
 
     if (scene.raw && String(message.mes || '').replace(scene.raw, '').trim()) stripSceneTagFromMessage(message);
     else if (scene.raw && readStoredScene(message)?.raw === scene.raw) return false;
@@ -1773,7 +1884,7 @@ async function runManualAnalysis({ chat, state, indices, wholeChat = false, skip
             const validated = validateManualArcs(result, batch, wholeChat);
             // Intermediate chunks are sealed; only the final chunk can remain open.
             for (const part of validated) { if (!lastBatch) part.closed = true; part.summary = clipText(part.summary, 8000); part.title = clipText(part.title, 240); parts.push(part); }
-            if (wholeChat) applyAnalysisState(chat.slice(0, batch.at(-1) + 1), draftState, result, batch);
+            if (wholeChat) await applyAnalysisState(chat, draftState, result, batch, () => !manualRunCancelled && epoch === chatEpoch && getContext()?.chat === chat);
         }
         if (epoch !== chatEpoch || getContext()?.chat !== chat) throw new Error('Чат сменился во время анализа');
         if (isGenerating() || JSON.stringify(chat) !== original || JSON.stringify(state) !== originalState) {
@@ -1896,7 +2007,10 @@ async function refreshCalendarFromChat() {
     const chat = getContext()?.chat;
     const state = getState({ create: false });
     if (!Array.isArray(chat) || !state) return;
-    if (!timelessActive(settings) && syncCalendarDate(chat, state)) await getContext().saveChat();
+    const epoch = chatEpoch;
+    const current = () => epoch === chatEpoch && getContext()?.chat === chat;
+    if (await syncVerifiedCalendarDate(chat, state, current)) await getContext().saveChat();
+    if (!current()) return;
     updateArcInjection();
     renderCalendar(state);
 }
@@ -2628,7 +2742,9 @@ async function onChatChanged() {
         }
         validFailedInterval(chat, state);
         renderRetryControls();
-        if (!timelessActive(settings)) syncCalendarDate(chat, state);
+        const epoch = chatEpoch;
+        await syncVerifiedCalendarDate(chat, state, () => epoch === chatEpoch && getContext()?.chat === chat);
+        if (epoch !== chatEpoch || getContext()?.chat !== chat) return;
         await getContext().saveChat();
         if (await migrateArcMessages(chat, state)) return;
         if (settings.enabled && !isGenerating()) await applyArcVisibility(chat, state);
