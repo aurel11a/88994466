@@ -1,3 +1,4 @@
+import { readDateDialogue } from './date-dialogue.js';
 import { escapeHtml } from './utils.js';
 import { t, isRussianUi } from './i18n.js';
 import { birthdayHolidays, dayOfIso, holidayEnd, holidayStart, isoOfDay, prepWindow, worldHolidaysEnabled } from './holidays.js';
@@ -8,8 +9,8 @@ import { samePerson } from './people.js';
 // один, самый значимый: к нему готовятся, его проживают по частям дня, после
 // него пишется итог. Ведёт это отдельный запрос раз в несколько ответов.
 //
-// Свидания и приглашения появляются карточкой с кнопками: решает пользователь,
-// а в историю они входят только после «Принять».
+// Идея свидания передаётся модели приватно. Карточка появляется только после
+// реального приглашения в диалоге; решение остаётся за пользователем.
 
 const AGENT_EVERY = 3;          // ответов между запросами, пока дата не сменилась
 export const DATE_COOLDOWN = 12; // ответов после предложенного свидания до следующего броска
@@ -31,7 +32,7 @@ export function normalizeOccasions(state) {
         turn: Number.isInteger(source.turn) ? source.turn : 0,
         live: source.live && typeof source.live === 'object' ? source.live : {},
         invites: (Array.isArray(source.invites) ? source.invites : []).filter(item => item?.id),
-        dates: (Array.isArray(source.dates) ? source.dates : []).filter(item => item?.id).slice(-DATE_LIMIT),
+        dates: (Array.isArray(source.dates) ? source.dates : []).filter(item => item?.id).slice(-DATE_LIMIT).map(item => item.status === 'offered' && !item.invitation ? { ...item, status: 'declined' } : item),
         lastDateTurn: Number.isInteger(source.lastDateTurn) ? source.lastDateTurn : -999,
         voice: source.voice && typeof source.voice === 'object' ? source.voice : null,
     };
@@ -194,6 +195,7 @@ export function expireOccasions(state) {
     let changed = false;
     const past = (iso, slack) => { const day = dayOfIso(iso); return day !== null && day < today - slack; };
     for (const date of state.occasions.dates) {
+        if (date.status === 'awaiting_invitation' && state.occasions.turn > date.turn) { date.status = 'declined'; changed = true; }
         if (date.status === 'offered' && past(date.date, 0)) { date.status = 'declined'; changed = true; }
         if (['scheduled', 'active'].includes(date.status) && past(date.date, RECAP_WINDOW)) { Object.assign(date, { status: 'ended', result: 'missed' }); changed = true; }
     }
@@ -234,7 +236,7 @@ export function dateRollDue(state, settings) {
     const chance = Number(settings.dateChance) || 0;
     if (chance <= 0 || !settings.trackRelationships || !state.relationship?.updatedAt || !state.calendar?.currentDate) return false;
     const occasions = state.occasions;
-    if (occasions.dates.some(item => ['offered', 'scheduled', 'active'].includes(item.status))) return false;
+    if (occasions.dates.some(item => ['offered', 'awaiting_invitation', 'scheduled', 'active'].includes(item.status))) return false;
     if (occasions.turn - occasions.lastDateTurn < DATE_COOLDOWN) return false;
     return Math.random() * 100 < chance;
 }
@@ -248,7 +250,7 @@ export function createDateOffer(state, result) {
     if (day === null || day < today || day > today + 14) day = today + 2;
     const offer = {
         id: `date_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        status: 'offered',
+        status: 'awaiting_invitation',
         title: text(result?.title, 80) || t('Свидание'),
         where: text(result?.where, 120),
         what: text(result?.what, 240),
@@ -260,23 +262,57 @@ export function createDateOffer(state, result) {
     };
     if (!offer.what && !offer.where) return null;
     state.occasions.dates.push(offer);
+    state.occasions.voice = { kind: 'date', id: offer.id, turn: state.occasions.turn };
     state.occasions.lastDateTurn = state.occasions.turn;
     return offer;
 }
 
-// «Принять» кладёт повод в календарь и просит основную модель произнести его в
-// следующем ответе: решение уже за пользователем, но в истории его ещё никто не сказал.
+// A spoken invitation supersedes an unspoken, generated suggestion.
+export function recordDateDialogue(state, result, messages) {
+    const dates = state.occasions.dates;
+    const pending = dates.filter(item => item.status === 'offered' && item.invitation);
+    const observed = readDateDialogue(result, messages, pending);
+    if (!observed) return null;
+    const { invitation, response, status } = observed;
+    const existing = observed.previous || dates.find(item => item.invitation?.index === invitation.index && item.invitation?.quote === invitation.quote);
+    if (existing && existing.status !== 'offered') return existing;
+    for (const suggestion of dates.filter(item => ['offered', 'awaiting_invitation'].includes(item.status) && !item.invitation)) suggestion.status = 'declined';
+    const date = existing || {
+        id: `date_dialogue_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title: t(observed.tone === 'romantic' ? 'Свидание' : 'Встреча'),
+        invitation, tone: observed.tone, turn: state.occasions.turn,
+        what: invitation.quote, where: '', why: '',
+    };
+    date.date = observed.date && dayOfIso(observed.date) !== null ? observed.date : date.date || null;
+    date.time = observed.time || date.time || '';
+    if (response) { date.response = response; date.resolvedTurn = state.occasions.turn; }
+    date.status = status === 'accepted' ? 'scheduled' : status === 'declined' ? 'declined' : 'offered';
+    if (!existing) dates.push(date);
+    if (state.occasions.voice?.kind === 'date') state.occasions.voice = null;
+    state.occasions.lastDateTurn = state.occasions.turn;
+    if (date.status === 'scheduled') scheduleDate(state, date);
+    return date;
+}
+
+function scheduleDate(state, date) {
+    const plans = state.calendar.plans;
+    if (!plans.some(plan => plan.dateId === date.id)) plans.push({
+        id: `plan_${date.id}`, title: date.title, date: date.date, time: date.time,
+        details: [date.what, date.where].filter(Boolean).join(' · '), kind: 'personal', dateId: date.id,
+    });
+}
+
+// «Принять» для свидания записывает уже озвученное приглашение в календарь.
+// Неозвученные идеи никогда не доступны для принятия.
 export function decideOffer(state, kind, id, accept) {
     const occasions = state.occasions;
     if (kind === 'date') {
         const date = occasions.dates.find(item => item.id === id && item.status === 'offered');
-        if (!date) return false;
+        if (!date?.invitation || date.invitation.role === 'user') return false;
         date.status = accept ? 'scheduled' : 'declined';
+        date.turn = occasions.turn;
         occasions.lastDateTurn = occasions.turn;
-        if (accept) {
-            state.calendar.plans.push({ id: `plan_${date.id}`, title: date.title, date: date.date, time: date.time, details: [date.what, date.where].filter(Boolean).join(' · '), kind: 'personal', dateId: date.id });
-            occasions.voice = { kind: 'date', id, turn: occasions.turn };
-        }
+        if (accept) scheduleDate(state, date);
         return true;
     }
     const invite = occasions.invites.find(item => item.id === id && item.status === 'offered');
@@ -315,7 +351,7 @@ export function occasionLines(state, names, clock) {
     const voice = occasions.voice;
     if (voice?.kind === 'date') {
         const date = occasions.dates.find(item => item.id === voice.id);
-        if (date) lines.push(`This reply: ${CHAR} asks ${USER} ${date.tone === 'romantic' ? 'out on a date' : 'to spend time together'} — ${date.title}${date.what ? `: ${date.what}` : ''}${date.where ? `, at ${date.where}` : ''}, on ${tagDate(date.date)}${date.time ? ` at ${date.time}` : ''}. Let ${CHAR} say it in the scene plainly, with the day${date.time ? ' and the time' : ''}, in their own manner${date.why ? ` — they want it because ${date.why}` : ''}. Never write ${USER}'s answer.`);
+        if (date?.status === 'awaiting_invitation' && !date.invitation) lines.push(`Private idea, not an event or commitment: if the scene naturally allows, ${CHAR} may ask ${USER} ${date.tone === 'romantic' ? 'out on a date' : 'to spend time together'} — ${date.title}${date.what ? `: ${date.what}` : ''}${date.where ? `, at ${date.where}` : ''}, on ${tagDate(date.date)}${date.time ? ` at ${date.time}` : ''}. Let ${CHAR} choose their own words and change the details if the scene calls for it${date.why ? ` — possible motivation: ${date.why}` : ''}. Do not force an invitation if it would be out of character or ill-timed. Never write ${USER}'s answer or treat this as already agreed.`);
     }
     if (voice?.kind === 'invite') {
         const invite = occasions.invites.find(item => item.id === voice.id);
@@ -356,14 +392,16 @@ const utcDate = iso => { const day = dayOfIso(iso); return day === null ? null :
 export function offersHtml(state, names) {
     const occasions = state.occasions;
     const cards = [];
-    for (const date of occasions.dates.filter(item => item.status === 'offered')) {
+    for (const date of occasions.dates.filter(item => item.invitation && (item.status === 'offered' || (item.response && item.resolvedTurn === occasions.turn)))) {
         const day = utcDate(date.date);
         cards.push(`<div class="mnema-ib-offer ${date.tone}">
-            <div class="mnema-ib-offer-head"><i class="fa-solid ${date.tone === 'romantic' ? 'fa-heart' : 'fa-handshake'}" aria-hidden="true"></i><span>${escapeHtml(t(date.tone === 'romantic' ? '{name} хочет позвать на свидание' : '{name} хочет провести время вместе', { name: names.char }))}</span></div>
+            <div class="mnema-ib-offer-head"><i class="fa-solid ${date.tone === 'romantic' ? 'fa-heart' : 'fa-handshake'}" aria-hidden="true"></i><span>${escapeHtml(t('Приглашение в диалоге · {name}', { name: date.invitation.speaker || names.char }))}</span></div>
             <strong>${escapeHtml(date.title)}</strong>
             <small>${escapeHtml([day ? `${day.getUTCDate()} ${monthShort(day)}` : '', date.time, date.where].filter(Boolean).join(' · '))}</small>
             ${date.what ? `<p>${escapeHtml(date.what)}</p>` : ''}
-            <div class="mnema-ib-offer-actions"><button type="button" class="mnema-ib-offer-yes" data-mnema-offer="date" data-offer-id="${escapeHtml(date.id)}" data-offer-accept="1"><i class="fa-solid fa-check" aria-hidden="true"></i>${escapeHtml(t('Принять'))}</button><button type="button" class="mnema-ib-offer-no" data-mnema-offer="date" data-offer-id="${escapeHtml(date.id)}" data-offer-accept="0">${escapeHtml(t('Отклонить'))}</button></div>
+            ${date.invitation && !date.date ? `<small>${escapeHtml(t('Дата не задана'))}</small>` : ''}
+            ${date.response ? `<p><b>${escapeHtml(date.response.speaker || '')}: </b>${escapeHtml(date.response.quote)}</p>` : ''}
+            ${date.status !== 'offered' || date.invitation?.role === 'user' ? '' : `<div class="mnema-ib-offer-actions"><button type="button" class="mnema-ib-offer-yes" data-mnema-offer="date" data-offer-id="${escapeHtml(date.id)}" data-offer-accept="1"><i class="fa-solid fa-check" aria-hidden="true"></i>${escapeHtml(t('Принять'))}</button><button type="button" class="mnema-ib-offer-no" data-mnema-offer="date" data-offer-id="${escapeHtml(date.id)}" data-offer-accept="0">${escapeHtml(t('Отклонить'))}</button></div>`}
         </div>`);
     }
     for (const invite of occasions.invites.filter(item => item.status === 'offered')) {
@@ -408,10 +446,10 @@ export function occasionDetailsHtml(state, names, clock) {
 export function renderDates(state) {
     const box = document.getElementById('mnema_dates');
     if (!box) return;
-    const dates = (state?.occasions?.dates || []).filter(item => item.status !== 'declined' && item.status !== 'offered');
+    const dates = (state?.occasions?.dates || []).filter(item => item.status !== 'declined' && item.status !== 'offered' && item.status !== 'awaiting_invitation');
     // Ждущие решения — и здесь: без режима инфоблока других кнопок для них нет.
     const pending = [
-        ...(state?.occasions?.dates || []).filter(item => item.status === 'offered').map(item => ({ kind: 'date', id: item.id, icon: item.tone === 'romantic' ? 'fa-heart' : 'fa-handshake', title: item.title, note: [item.what, item.where].filter(Boolean).join(' · '), date: item.date, yes: 'Принять' })),
+        ...(state?.occasions?.dates || []).filter(item => item.status === 'offered' && item.invitation).map(item => ({ kind: 'date', id: item.id, icon: item.tone === 'romantic' ? 'fa-heart' : 'fa-handshake', title: item.title, note: [item.what, item.where].filter(Boolean).join(' · '), date: item.date, noActions: item.invitation?.role === 'user', yes: 'Принять' })),
         ...(state?.occasions?.invites || []).filter(item => item.status === 'offered').map(item => ({ kind: 'invite', id: item.id, icon: 'fa-cake-candles', title: t('{name} зовёт на свой день рождения', { name: item.person }), note: '', date: item.date, yes: 'Пойти' })),
     ];
     $('#mnema_dates_block').prop('hidden', !dates.length && !pending.length);
@@ -420,7 +458,7 @@ export function renderDates(state) {
         return `<article class="mnema-date-item offer">
             <span class="mnema-calendar-item-icon"><i class="fa-solid ${item.icon}"></i></span>
             <div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml([day ? `${day.getUTCDate()} ${monthShort(day)}` : '', item.note].filter(Boolean).join(' · '))}</small></div>
-            <span class="mnema-date-actions"><button type="button" class="menu_button" data-mnema-offer="${item.kind}" data-offer-id="${escapeHtml(item.id)}" data-offer-accept="1">${escapeHtml(t(item.yes))}</button><button type="button" class="menu_button" data-mnema-offer="${item.kind}" data-offer-id="${escapeHtml(item.id)}" data-offer-accept="0">${escapeHtml(t('Отклонить'))}</button></span>
+            ${item.noActions ? '' : `<span class="mnema-date-actions"><button type="button" class="menu_button" data-mnema-offer="${item.kind}" data-offer-id="${escapeHtml(item.id)}" data-offer-accept="1">${escapeHtml(t(item.yes))}</button><button type="button" class="menu_button" data-mnema-offer="${item.kind}" data-offer-id="${escapeHtml(item.id)}" data-offer-accept="0">${escapeHtml(t('Отклонить'))}</button></span>`}
         </article>`;
     }).join('');
     box.innerHTML = offers + [...dates].reverse().map(date => {
@@ -428,7 +466,7 @@ export function renderDates(state) {
         const status = date.status === 'ended' ? t(date.result === 'missed' ? 'Не состоялось' : RESULT_LABELS[date.result] || 'Состоялось') : t('Намечено');
         return `<article class="mnema-date-item ${date.tone} ${date.status}">
             <span class="mnema-calendar-item-icon"><i class="fa-solid ${date.tone === 'romantic' ? 'fa-heart' : 'fa-handshake'}"></i></span>
-            <div><strong>${escapeHtml(date.title)}</strong><small>${escapeHtml(date.recap || [date.what, date.where].filter(Boolean).join(' · '))}</small></div>
+            <div><strong>${escapeHtml(date.title)}</strong><small>${escapeHtml(date.invitation ? [date.invitation.quote, date.response?.quote, date.recap].filter(Boolean).join(' · ') : date.recap || [date.what, date.where].filter(Boolean).join(' · '))}</small></div>
             <span class="mnema-date-when"><time>${day ? `${day.getUTCDate()} ${monthShort(day)}` : ''}</time><em>${escapeHtml(status)}</em></span>
         </article>`;
     }).join('');

@@ -3493,3 +3493,7 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior[open] > summary .mnema-ib-chevron { transform:rotate(180deg); }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior-copy { font:inherit; font-size:.82em; line-height:1.4; padding:.25em 0; margin:0; opacity:.85; max-height:10em; overflow-y:auto; overflow-wrap:anywhere; }
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior:not([open]) > .mnema-timeless-behavior-copy { display:none!important; }
+
+/* Standalone invitation cards, independent of the scene details. */
+.mnema-offer-panel { margin: 8px 0; padding: 8px; }
+.mnema-offer-panel .mnema-ib-offer p { white-space: pre-wrap; overflow-wrap: anywhere; }

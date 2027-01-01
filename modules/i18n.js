@@ -4,6 +4,10 @@ import { getCurrentLocale } from '/scripts/i18n.js';
 // источник) нам не подходит: держим свой словарь RU→EN. Русская локаль отдаёт
 // строки как есть, любая другая — перевод.
 const EN = {
+    'Приглашение в диалоге · {name}': 'Invitation in dialogue · {name}',
+    'Шанс спонтанного приглашения, %': 'Spontaneous invitation chance, %',
+    'Персонаж может сам позвать в сцене. Карточка появится только после реальных слов. 0 — без спонтанного импульса, приглашения из диалога всё равно записываются.': 'The character may ask in the scene. The card appears only after their actual words. 0 — no spontaneous nudge; dialogue invitations are still recorded.',
+
     'История': 'History',
     'Переходы': 'Journeys',
     'Память': 'Memory',

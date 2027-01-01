@@ -393,7 +393,7 @@ export function popupHtml() {
                                 <div class="mnema-field-row">
                                     <label class="mnema-field">Где идёт история<select id="mnema_era_mode" class="text_pole"><option value="auto">Определить самой</option><option value="modern">Наши дни</option><option value="past">История, фэнтези, другой мир</option></select><small>От этого зависит, какие праздники подбирать</small></label>
                                     <label class="mnema-field">Перепись людей, каждые N сообщений<input id="mnema_census_every" class="text_pole" type="number" min="0" max="200" placeholder="0 — только по кнопке"><small>0 — только по кнопке во вкладке «Люди»</small></label>
-                                    <label class="mnema-field">Шанс свидания после ответа, %<input id="mnema_date_chance" class="text_pole" type="number" min="0" max="100"><small>Персонаж задумывает позвать — вы решаете в карточке «Принять / Отклонить». 0 — выключено</small></label>
+                                    <label class="mnema-field">Шанс спонтанного приглашения, %<input id="mnema_date_chance" class="text_pole" type="number" min="0" max="100"><small>Персонаж может сам позвать в сцене. Карточка появится только после реальных слов. 0 — без спонтанного импульса, приглашения из диалога всё равно записываются.</small></label>
                                 </div>
                             </div>
                             <div class="mnema-settings-section mnema-glass-card">

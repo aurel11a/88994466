@@ -54,14 +54,14 @@ import { clearDebugLog, debugLog, downloadDebugReport, installDebugCapture, onDe
 import { applyHolidayUpdates, banHoliday, holidaysNeeded } from './modules/holidays.js';
 import { requestBoundaries, requestCensus, requestDatePlan, requestHolidays, requestOccasion } from './modules/focus.js';
 import { applyBoundaries, applyBoundariesUpdate, boundariesEmpty } from './modules/boundaries.js';
-import { agentDue, applyOccasionResult, consumeVoice, createDateOffer, dateRollDue, dateTone, decideOffer, expireOccasions, maybeInvite, pendingRecap, trackedOccasion } from './modules/occasions.js';
+import { agentDue, applyOccasionResult, consumeVoice, createDateOffer, dateRollDue, dateTone, decideOffer, expireOccasions, maybeInvite, pendingRecap, trackedOccasion, recordDateDialogue, offersHtml } from './modules/occasions.js';
 import { setWorldHolidays } from './modules/holidays.js';
 import { applyCensus, banMember, censusDue } from './modules/people.js';
 
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.8';
+const MNEMA_VERSION = '0.10.9';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -310,6 +310,7 @@ function renderOverview() {
     renderImportantFacts();
     renderRetryControls();
     renderMemoryHealth();
+    renderDateOfferPanel();
 }
 
 function validFailedInterval(chat, state) {
@@ -912,12 +913,15 @@ async function onCharacterReply() {
         consumeVoice(state);
         expireOccasions(state);
         if (settings.trackPeople && maybeInvite(state, names)) debugLog('info', 'occasion', 'Новое приглашение на день рождения');
-        if (dateRollDue(state, settings)) {
-            occasions.lastDateTurn = occasions.turn;
+        if (settings.trackRelationships) {
+            const allowSuggestion = dateRollDue(state, settings);
+            if (allowSuggestion) occasions.lastDateTurn = occasions.turn;
             try {
-                const result = await requestDatePlan({ context, state, settings, tone: dateTone(state.relationship) });
+                const { result, messages } = await requestDatePlan({ context, state, settings, tone: dateTone(state.relationship), allowSuggestion });
                 if (!current()) return;
-                if (createDateOffer(state, result)) debugLog('info', 'occasion', 'Свидание задумано — ждёт решения', settings.debugPrompts ? result : undefined);
+                if (messages.some(item => String(chat[item.index]?.mes || '') !== item.text)) return;
+                if (result?.mode === 'observed') recordDateDialogue(state, result, messages);
+                else if (allowSuggestion && result?.mode === 'suggestion' && createDateOffer(state, result)) debugLog('info', 'occasion', 'Свидание задумано — ждёт слов персонажа', settings.debugPrompts ? result : undefined);
             } catch (error) {
                 console.warn('[Mnema] Не удалось продумать свидание:', error);
             }
@@ -1426,13 +1430,33 @@ function redrawInfoblockInPlace(button, messageIndex) {
     else window.scrollBy(0, delta);
 }
 
+// Invitations are outside the collapsible scene block, including with infoblock disabled.
+function renderDateOfferPanel() {
+    document.querySelectorAll('.mnema-offer-panel').forEach(element => element.remove());
+    if (!settings?.enabled || !settings.trackCalendar) return;
+    const context = getContext();
+    const state = getState({ create: false });
+    if (!state?.occasions) return;
+    const last = lastCharacterMessageIndex(context?.chat || []);
+    const target = document.querySelector(`.mes[mesid="${last}"] .mes_text`);
+    if (!target) return;
+    const html = offersHtml(state, { char: context.name2, user: context.name1 });
+    if (!html) return;
+    const panel = document.createElement('div');
+    panel.className = 'mnema-ib mnema-offer-panel';
+    panel.dataset.ibTheme = infoblockTheme(settings.infoblockTheme);
+    panel.innerHTML = html;
+    target.after(panel);
+}
+
 function decorateInfoblocks() {
-    if (!settings.infoblock) return removeInfoblocks();
+    if (!settings.infoblock) { removeInfoblocks(); return renderDateOfferPanel(); }
     const chat = getContext()?.chat || [];
     const last = lastCharacterMessageIndex(chat);
     for (let index = 0; index < chat.length; index++) {
         if (readStoredScene(chat[index]) || index === last) renderInfoblockFor(index);
     }
+    renderDateOfferPanel();
 }
 
 async function processSceneTag(messageIndex) {
@@ -2455,7 +2479,7 @@ function bindEvents() {
     });
     $(document).on('change', '#mnema_track_facts', function () { settings.trackImportantFacts = this.checked; saveSettings(); updateSectionVisibility(); renderImportantFacts(); });
     $(document).on('change', '#mnema_track_relationships', function () { settings.trackRelationships = this.checked; saveSettings(); updateSectionVisibility(); });
-    $(document).on('change', '#mnema_track_calendar', function () { settings.trackCalendar = this.checked; saveSettings(); updateSectionVisibility(); });
+    $(document).on('change', '#mnema_track_calendar', function () { settings.trackCalendar = this.checked; saveSettings(); updateSectionVisibility(); renderDateOfferPanel(); });
     $(document).on('change', '#mnema_track_people', function () { settings.trackPeople = this.checked; saveSettings(); updateSectionVisibility(); });
     $(document).on('change', '#mnema_track_boundaries', function () { settings.trackBoundaries = this.checked; saveSettings(); updateSectionVisibility(); });
     $(document).on('change', '#mnema_track_holidays', function () { settings.trackHolidays = this.checked; saveSettings(); renderOverview(); if (settings.infoblock) decorateInfoblocks(); });
@@ -2479,7 +2503,7 @@ function bindEvents() {
     $(document).on('change', '#mnema_infoblock', function () {
         settings.infoblock = this.checked;
         saveSettings();
-        if (this.checked) decorateInfoblocks(); else removeInfoblocks();
+        if (this.checked) decorateInfoblocks(); else { removeInfoblocks(); renderDateOfferPanel(); }
     });
     $(document).on('click', '[data-mnema-focus]', function () {
         const kind = this.dataset.mnemaFocus;

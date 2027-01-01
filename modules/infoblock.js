@@ -12,7 +12,7 @@ import { galleryEnabled } from './gallery-data.js';
 import { dateFromIso, expandShortYear, formatCalendarDate, isoFromParts } from './calendar.js';
 import { nearestStoryPlan } from './prompts.js';
 import { upcomingHolidays } from './holidays.js';
-import { occasionDetailsHtml, offersHtml } from './occasions.js';
+import { occasionDetailsHtml } from './occasions.js';
 import { displayName, relLevel } from './people.js';
 
 // Режим «инфоблок»: основная модель чата дописывает в конец ответа одну строку
@@ -616,7 +616,7 @@ export function buildInfoblock({ scene, state, settings, live, busy, peek = new 
     return `<div class="mnema-ib mnema-ib-live${busy ? ' busy' : ''}" data-ib-theme="${theme}">
         <details class="mnema-ib-details" data-mnema-details="scene"><summary title="Раскрыть или свернуть состояние сцены">${head}</summary>
             <div class="mnema-ib-actions" role="group" aria-label="Действия Mnema">${busy ? '<span class="mnema-ib-working" role="status">Создаётся…</span>' : ''}${actions(settings, busy)}</div>
-            <div class="mnema-ib-body">${timelessActive(settings) ? timelessSectionsHtml(state.timeless) : ''}${settings.trackCalendar ? offersHtml(state, { char: getContext()?.name2 || t('Персонаж'), user: getContext()?.name1 || t('Персона') }) : ''}${statusRows(state, settings, peek)}</div>
+            <div class="mnema-ib-body">${timelessActive(settings) ? timelessSectionsHtml(state.timeless) : ''}${statusRows(state, settings, peek)}</div>
         </details>
     </div>`;
 }
@@ -685,7 +685,7 @@ export function renderInfoblock(messageId, html) {
 }
 
 export function removeInfoblocks() {
-    document.querySelectorAll('.mnema-ib').forEach(element => element.remove());
+    document.querySelectorAll('.mnema-ib:not(.mnema-offer-panel)').forEach(element => element.remove());
 }
 
 export function lastCharacterMessageIndex(chat) {

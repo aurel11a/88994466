@@ -108,15 +108,16 @@ export async function requestOccasion({ context, state, settings, tracked }) {
     return parseJsonResponse(await requestModel(prompt, settings, 1200, `occasion:${tracked.phase}`));
 }
 
-export async function requestDatePlan({ context, state, settings, tone }) {
+export async function requestDatePlan({ context, state, settings, tone, allowSuggestion = false }) {
+    const messages = gallerySceneMessages(context.chat, 16);
     const prompt = buildDatePlanPrompt({
-        state, tone,
+        state, tone, allowSuggestion,
         participants: participantContext(context),
-        messages: gallerySceneMessages(context.chat, 16),
+        messages,
         characterName: context.name2,
         userName: context.name1,
     });
-    return parseJsonResponse(await requestModel(prompt, settings, 800, 'date-plan'));
+    return { result: parseJsonResponse(await requestModel(prompt, settings, 1000, 'date-plan')), messages };
 }
 
 // Рамки персонажа: по кнопке — пересборка, после первого анализа — один раз.

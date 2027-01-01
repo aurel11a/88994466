@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const source = await readFile(new URL('../modules/date-dialogue.js', import.meta.url), 'utf8');
+const { readDateDialogue } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const messages = [
+    { index: 20, role: 'user', speaker: 'Rory', text: 'Would you like to visit the bookshop tomorrow?' },
+    { index: 21, role: 'assistant', speaker: 'Corvus', text: 'I would, actually. At four?' },
+];
+const result = { mode: 'observed', invitation: { index: 20, quote: messages[0].text }, reply: { index: 21, quote: messages[1].text }, status: 'accepted', tone: 'friendly', date: '1997-01-02', date_quote: 'tomorrow', time: '16:00', time_quote: 'At four?' };
+let observed = readDateDialogue(result, messages);
+assert.equal(observed.status, 'accepted');
+assert.equal(observed.invitation.quote, messages[0].text);
+assert.equal(observed.response.quote, messages[1].text);
+assert.equal(observed.date, '1997-01-02');
+assert.equal(observed.time, '16:00');
+assert.equal(readDateDialogue({ ...result, invitation: { index: 20, quote: 'Would you like to visit Paris?' } }, messages), null);
+assert.equal(readDateDialogue({ ...result, reply: { index: 21, quote: 'Yes, I love you' } }, messages).status, 'pending');
+assert.equal(readDateDialogue({ ...result, date_quote: 'next week', time_quote: null }, messages).date, null);
+assert.equal(readDateDialogue({ ...result, date_quote: null, time_quote: null }, messages).time, '');
+assert.equal(readDateDialogue({ mode: 'suggestion' }, messages), null);
+const pending = [{ id: 'existing', invitation: { index: 20, quote: messages[0].text, role: 'user', speaker: 'Rory' } }];
+observed = readDateDialogue({ ...result, id: 'existing', invitation: null }, [messages[1]], pending);
+assert.equal(observed.previous.id, 'existing');
+assert.equal(observed.status, 'accepted');
+assert.equal(readDateDialogue({ ...result, id: 'existing', reply: null }, [messages[1]], pending), null);
+console.log('Date dialogue evidence regression tests passed.');
+const url = content => 'data:text/javascript;base64,' + Buffer.from(content).toString('base64');
+const stub = url(`export const escapeHtml = String, t = (s,v={}) => s.replace('{name}',v.name||''), isRussianUi = () => false, birthdayHolidays = () => [], dayOfIso = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s||'') ? Date.parse(s)/86400000 : null, holidayEnd = () => null, holidayStart = () => null, isoOfDay = d => new Date(d*86400000).toISOString().slice(0,10), prepWindow = () => 0, worldHolidaysEnabled = () => false, samePerson = (a,b) => a===b;`);
+const occasionsCode = (await readFile(new URL('../modules/occasions.js', import.meta.url), 'utf8'))
+    .replace("'./date-dialogue.js'", JSON.stringify(url(source)))
+    .replace(/'\.\/(utils|i18n|holidays|people)\.js'/g, JSON.stringify(stub));
+const { recordDateDialogue, createDateOffer, offersHtml, decideOffer, occasionLines, consumeVoice, expireOccasions } = await import(url(occasionsCode));
+const state = { calendar: { currentDate: '1997-01-01', plans: [], holidays: [] }, relationship: {}, occasions: { dates: [], invites: [], turn: 1, live: {} } };
+const seed = createDateOffer(state, { title: 'Unspoken suggestion', what: 'Invented outing', date: '1997-01-03' });
+assert.equal(seed.status, 'awaiting_invitation');
+assert.equal(offersHtml(state, { char: 'Corvus', user: 'Rory' }), '');
+assert.equal(state.calendar.plans.length, 0);
+assert.match(occasionLines(state, { char: 'Corvus', user: 'Rory' }, '12:00').lines.join(' '), /Private idea, not an event or commitment/);
+assert.equal(decideOffer(state, 'date', seed.id, true), false);
+state.occasions.turn++;
+consumeVoice(state);
+expireOccasions(state);
+const actual = recordDateDialogue(state, result, messages);
+assert.equal(actual.status, 'scheduled');
+assert.equal(actual.what, messages[0].text);
+assert.equal(state.occasions.dates[0].status, 'declined');
+assert.equal(state.calendar.plans.length, 1);
+assert.equal(state.occasions.voice, null);
+assert.match(offersHtml(state, { char: 'Corvus', user: 'Rory' }), /I would, actually/);
+recordDateDialogue(state, result, messages);
+assert.equal(state.calendar.plans.length, 1);
+const fresh = { calendar: { currentDate: '1997-01-01', plans: [], holidays: [] }, relationship: {}, occasions: { dates: [], invites: [], turn: 1, live: {} } };
+const invite = recordDateDialogue(fresh, { mode: 'observed', invitation: { index: 22, quote: 'Come with me to the bookshop?' }, tone: 'friendly', status: 'pending' }, [{ index: 22, role: 'assistant', speaker: 'Corvus', text: 'Come with me to the bookshop?' }]);
+assert.equal(invite.date, null);
+assert.equal(fresh.calendar.plans.length, 0);
+assert.match(offersHtml(fresh, { char: 'Corvus', user: 'Rory' }), /Come with me to the bookshop/);
+assert.equal(decideOffer(fresh, 'date', invite.id, true), true);
+assert.equal(fresh.occasions.voice, undefined);
+assert.equal(occasionLines(fresh, { char: 'Corvus', user: 'Rory' }, '12:00').lines.some(line => line.includes('Private idea')), false);
+console.log('Date record, standalone card, and no-repeat invitation regression tests passed.');
+const hypothetical = createDateOffer(fresh, { title: 'Hypothetical', what: 'Invented', date: '1997-01-03' });
+const before = fresh.calendar.plans.length;
+assert.equal(decideOffer(fresh, 'date', hypothetical.id, true), false);
+assert.equal(hypothetical.status, 'awaiting_invitation');
+assert.equal(fresh.calendar.plans.length, before);
+assert.equal(fresh.occasions.voice.kind, 'date');
+
+assert.doesNotMatch(offersHtml(fresh, { char: 'Corvus', user: 'Rory' }), /Hypothetical|Invented/);
+fresh.occasions.turn++;
+consumeVoice(fresh);
+expireOccasions(fresh);
+assert.equal(hypothetical.status, 'declined');
+assert.equal(fresh.occasions.voice, null);
+assert.doesNotMatch(offersHtml(fresh, { char: 'Corvus', user: 'Rory' }), /Hypothetical|Invented/);
+console.log('Spontaneous invitations remain private until real dialogue is observed.');
