@@ -1,3 +1,4 @@
+import { createOfferPanel } from './modules/offer-panel.js';
 import { createDateVerifier, validStoryDate, storyText, dateEvidence } from './modules/date-verification.js';
 import { inspectMemory, textSize, validCompression } from './modules/memory-health.js';
 import { applyFactUpdates, deleteFact, editFact, factView, FACT_RULES, FACT_REVIEW_RULES, FACT_SCHEMA, FACT_LIMIT, FACT_BYTES, normalizeFacts, reviewFactRemovals, summarySources, toggleFactLock } from './modules/important-facts.js';
@@ -62,7 +63,7 @@ import { applyCensus, banMember, censusDue } from './modules/people.js';
 // Как можно раньше: журнал должен застать и ошибки загрузки.
 installDebugCapture();
 
-const MNEMA_VERSION = '0.10.10';
+const MNEMA_VERSION = '0.10.11';
 let settings;
 let processing = false;
 let chatEpoch = 0;
@@ -925,7 +926,15 @@ async function onCharacterReply() {
                 const { result, messages } = await requestDatePlan({ context, state, settings, tone: dateTone(state.relationship), allowSuggestion });
                 if (!current()) return;
                 if (messages.some(item => String(chat[item.index]?.mes || '') !== item.text)) return;
-                if (result?.mode === 'observed') recordDateDialogue(state, result, messages);
+                if (result?.mode === 'observed') {
+                    const recorded = recordDateDialogue(state, result, messages);
+                    if (recorded) {
+                        // Persist the invitation before another async occasion request or chat reload.
+                        await context.saveChat();
+                        if (!current()) return;
+                        renderDateOfferPanel();
+                    }
+                }
                 else if (allowSuggestion && result?.mode === 'suggestion' && createDateOffer(state, result)) debugLog('info', 'occasion', 'Свидание задумано — ждёт слов персонажа', settings.debugPrompts ? result : undefined);
             } catch (error) {
                 console.warn('[Mnema] Не удалось продумать свидание:', error);
@@ -1525,24 +1534,19 @@ function redrawInfoblockInPlace(button, messageIndex) {
     else window.scrollBy(0, delta);
 }
 
-// Invitations are outside the collapsible scene block, including with infoblock disabled.
-function renderDateOfferPanel() {
-    document.querySelectorAll('.mnema-offer-panel').forEach(element => element.remove());
-    if (!settings?.enabled || !settings.trackCalendar) return;
-    const context = getContext();
-    const state = getState({ create: false });
-    if (!state?.occasions) return;
-    const last = lastCharacterMessageIndex(context?.chat || []);
-    const target = document.querySelector(`.mes[mesid="${last}"] .mes_text`);
-    if (!target) return;
-    const html = offersHtml(state, { char: context.name2, user: context.name1 });
-    if (!html) return;
-    const panel = document.createElement('div');
-    panel.className = 'mnema-ib mnema-offer-panel';
-    panel.dataset.ibTheme = infoblockTheme(settings.infoblockTheme);
-    panel.innerHTML = html;
-    target.after(panel);
-}
+// Keep pending invitations in the chat scroll area, but outside every message.
+// ExtBlocks and SillyTavern can replace individual message nodes at any time.
+const dateOfferPanel = createOfferPanel({
+    getView: () => {
+        if (!settings?.enabled || !settings.trackCalendar) return null;
+        const context = getContext();
+        const state = getState({ create: false });
+        if (!state?.occasions) return null;
+        const html = offersHtml(state, { char: context.name2, user: context.name1 });
+        return html ? { chat: context.chat, html, theme: infoblockTheme(settings.infoblockTheme) } : null;
+    },
+});
+function renderDateOfferPanel() { dateOfferPanel.render(); }
 
 function decorateInfoblocks() {
     if (!settings.infoblock) { removeInfoblocks(); return renderDateOfferPanel(); }
@@ -2723,6 +2727,7 @@ function bindEvents() {
 
 async function onChatChanged() {
     chatEpoch++;
+    dateOfferPanel.clear();
     resetMemoryHealth();
     factScanCancelled = true;
     closeFactEditor();
@@ -2742,6 +2747,7 @@ async function onChatChanged() {
         }
         validFailedInterval(chat, state);
         renderRetryControls();
+        renderDateOfferPanel();
         const epoch = chatEpoch;
         await syncVerifiedCalendarDate(chat, state, () => epoch === chatEpoch && getContext()?.chat === chat);
         if (epoch !== chatEpoch || getContext()?.chat !== chat) return;
@@ -2769,7 +2775,7 @@ function initialize() {
     // Лечение чатов, открытых старой версией: класс арки мог осесть на скрытом
     // шаблоне сообщения, и каждая новая реплика клонировалась уже с подписью.
     document.querySelectorAll('#message_template .mes').forEach(element => element.classList.remove('mnema-arc-message', 'mnema-arc-source', 'mnema-arc-unfolded'));
-    bindEvents(); observeIntervalTheme(); syncSettingsUi(); void onChatChanged();
+    bindEvents(); observeIntervalTheme(); dateOfferPanel.observe(); syncSettingsUi(); void onChatChanged();
     onDebugChange(renderDebugLog); renderDebugLog();
     debugLog('info', 'init', `Mnema ${MNEMA_VERSION} загружена`);
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);

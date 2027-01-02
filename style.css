@@ -3495,5 +3495,5 @@ button.mnema-timeless-seal:focus-visible { outline: 1px solid currentColor; outl
 .mnema-ib[data-ib-theme="timeless"] .mnema-timeless-behavior:not([open]) > .mnema-timeless-behavior-copy { display:none!important; }
 
 /* Standalone invitation cards, independent of the scene details. */
-.mnema-offer-panel { margin: 8px 0; padding: 8px; }
+.mnema-offer-panel { margin: 8px 0; padding: 8px; flex: 0 0 auto; align-self: stretch; min-width: 0; }
 .mnema-offer-panel .mnema-ib-offer p { white-space: pre-wrap; overflow-wrap: anywhere; }
